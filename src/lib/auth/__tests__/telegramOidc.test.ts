@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  decodeHtmlEntities,
   decodePendingLogin,
   encodePendingLogin,
   exchangeCode,
@@ -159,6 +160,18 @@ describe("profileFromIdToken", () => {
     });
   });
 
+  it("decodes the HTML entities Telegram puts in names", async () => {
+    const token = await sign({
+      id: 419335961,
+      name: "Мар&#39;яна О&#039;Нілл",
+      given_name: "Мар&#39;яна",
+      family_name: "О&#039;Нілл",
+    });
+    const profile = await profileFromIdToken(token, CLIENT_ID, keys);
+    expect(profile.firstName).toBe("Мар'яна");
+    expect(profile.lastName).toBe("О'Нілл");
+  });
+
   it("refuses a token without a numeric id rather than keying on sub", async () => {
     const noId: Record<string, unknown> = { ...claims };
     delete noId.id;
@@ -218,5 +231,26 @@ describe("pending login cookie", () => {
     expect(
       decodePendingLogin(Buffer.from('{"state":"s"}').toString("base64url")),
     ).toBeNull();
+  });
+});
+
+describe("decodeHtmlEntities", () => {
+  it("decodes named, decimal and hex entities", () => {
+    expect(decodeHtmlEntities("Мар&#39;яна")).toBe("Мар'яна");
+    expect(decodeHtmlEntities("&quot;Tom &amp; Jerry&quot; &lt;3")).toBe(
+      '"Tom & Jerry" <3',
+    );
+    expect(decodeHtmlEntities("&apos;&#x27;&#X1F600;")).toBe("''😀");
+  });
+
+  it("decodes once, so an escaped entity stays literal", () => {
+    expect(decodeHtmlEntities("&amp;#39;")).toBe("&#39;");
+  });
+
+  it("leaves plain text and unknown or invalid entities alone", () => {
+    expect(decodeHtmlEntities("Віталій")).toBe("Віталій");
+    expect(decodeHtmlEntities("a & b; &nbsp; &#0; &#x110000;")).toBe(
+      "a & b; &nbsp; &#0; &#x110000;",
+    );
   });
 });
