@@ -52,9 +52,15 @@ export { type BrowseCard, toBrowseCard } from "@/features/applications/mappers";
 export { intakeOpen, type ResolvedSettings } from "@/features/campaigns/authz";
 
 export {
+  canLeaveCampaignReview,
+  canLeaveFamilyReview,
   canLeaveReview,
   canModerateReviews,
+  getCampaignReviewBlockReason,
+  getFamilyReviewBlockReason,
   getReviewBlockReason,
+  type CampaignReviewBlockReason,
+  type FamilyReviewBlockReason,
   type ReviewBlockReason,
 } from "@/features/reviews/authz";
 

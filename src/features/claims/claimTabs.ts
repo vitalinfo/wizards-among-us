@@ -71,6 +71,44 @@ export function claimDialogHref(
   return `${list}${list.includes("?") ? "&" : "?"}${params.toString()}`;
 }
 
+// The Чарівник's review of the campaign, opened from the card above the list.
+// The same page state, but about no one child, so it carries no id.
+const REVIEW_DIALOG = "review";
+
+export function claimsReviewHref(query: ClaimsQuery): string {
+  const list = claimsHref(query);
+  return `${list}${list.includes("?") ? "&" : "?"}dialog=${REVIEW_DIALOG}`;
+}
+
+export function isClaimsReviewDialog(params: { dialog?: string }): boolean {
+  return params.dialog === REVIEW_DIALOG;
+}
+
+// The Чарівник's review of one child's family, opened from that child's row.
+// The id is the APPLICATION's — the row that was clicked; whose family it is
+// is worked out on the server, never carried in the url.
+const FAMILY_REVIEW_DIALOG = "family-review";
+
+export function claimsFamilyReviewHref(
+  query: ClaimsQuery,
+  applicationId: string,
+): string {
+  const list = claimsHref(query);
+  const params = new URLSearchParams({
+    dialog: FAMILY_REVIEW_DIALOG,
+    id: applicationId,
+  });
+  return `${list}${list.includes("?") ? "&" : "?"}${params.toString()}`;
+}
+
+// The application the family review is asked for, if the url asks for one.
+export function parseFamilyReviewDialog(params: {
+  dialog?: string;
+  id?: string;
+}): string | null {
+  return params.dialog === FAMILY_REVIEW_DIALOG && params.id ? params.id : null;
+}
+
 // Which dialog the url asks for, if any. Unknown values open nothing.
 export function parseClaimDialog(params: {
   dialog?: string;

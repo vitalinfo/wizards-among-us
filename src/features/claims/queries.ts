@@ -18,6 +18,7 @@ import {
   applications,
   campaigns,
   claims,
+  reviews,
   users,
 } from "@/db/schema";
 import { toBrowseCard, type BrowseCard } from "@/features/applications/mappers";
@@ -315,6 +316,11 @@ export type MyClaimRow = {
   // while clearing the claim.
   status: Application["status"];
   claimedAt: Date;
+  // Whether this volunteer has left their review of the child's family in this
+  // campaign — the same test as hasReviewedFamily, so the row offers «Залишити
+  // відгук» exactly when the dialog would open. Per family: once it is written,
+  // every child of that family says so.
+  familyReviewed: boolean;
 };
 
 // `claimed` is «Допомога триває», `fulfilled` is «Допомогу завершено» — the two
@@ -366,6 +372,13 @@ export async function listMyClaims(
         campaignTitle: campaigns.title,
         status: applications.status,
         claimedAt: claims.claimedAt,
+        familyReviewed: sql<boolean>`exists (
+          select 1 from ${reviews}
+          where ${reviews.entityType} = 'user'
+            and ${reviews.entityId} = ${applications.parentId}
+            and ${reviews.campaignId} = ${applications.campaignId}
+            and ${reviews.userId} = ${volunteerId}
+        )`,
       })
       .from(claims)
       .innerJoin(applications, eq(applications.id, claims.applicationId))

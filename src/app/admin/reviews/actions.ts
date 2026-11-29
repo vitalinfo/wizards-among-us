@@ -27,14 +27,16 @@ export async function setReviewPublishedAction(
   page?: unknown,
 ): Promise<void> {
   const admin = await requireAdmin();
-  await setReviewPublished(reviewId, isPublished);
-
-  await recordAuditLog({
-    actor: admin,
-    action: isPublished ? "review.published" : "review.unpublished",
-    targetType: "review",
-    targetId: reviewId,
-  });
+  // Logged only when a row was written: a refused publish (a Чарівник's
+  // review of a family is never public) is not a decision that happened.
+  if (await setReviewPublished(reviewId, isPublished)) {
+    await recordAuditLog({
+      actor: admin,
+      action: isPublished ? "review.published" : "review.unpublished",
+      targetType: "review",
+      targetId: reviewId,
+    });
+  }
 
   revalidatePath("/admin/reviews");
   // The landing page renders published reviews.

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => ({
   admin: true,
   changed: true,
+  published: true,
   setInGallery: [] as Array<[string, boolean]>,
   audit: [] as Array<{ action: string; targetId: string }>,
 }));
@@ -19,7 +20,7 @@ vi.mock("@/lib/auth/session", () => ({
   },
 }));
 vi.mock("@/features/reviews/queries", () => ({
-  setReviewPublished: async () => {},
+  setReviewPublished: async () => calls.published,
   setReviewInGallery: async (id: string, inGallery: boolean) => {
     calls.setInGallery.push([id, inGallery]);
     return calls.changed;
@@ -37,15 +38,49 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import { setReviewInGalleryAction } from "../actions";
+import { setReviewInGalleryAction, setReviewPublishedAction } from "../actions";
 
 const REVIEW_ID = "0c9e5c55-6a3f-4a86-9a0e-4f1d2f6b7a10";
 
 afterEach(() => {
   calls.admin = true;
   calls.changed = true;
+  calls.published = true;
   calls.setInGallery = [];
   calls.audit = [];
+});
+
+describe("setReviewPublishedAction", () => {
+  it("logs a publish that was written", async () => {
+    await expect(setReviewPublishedAction(REVIEW_ID, true)).rejects.toThrow(
+      "redirect:/admin/reviews",
+    );
+
+    expect(calls.audit).toEqual([
+      { action: "review.published", targetId: REVIEW_ID },
+    ]);
+  });
+
+  // The query refuses a Чарівник's review of a family (never public). The
+  // trail must not say it was published.
+  it("logs nothing when the publish was refused", async () => {
+    calls.published = false;
+
+    await expect(setReviewPublishedAction(REVIEW_ID, true)).rejects.toThrow(
+      "redirect:/admin/reviews",
+    );
+
+    expect(calls.audit).toEqual([]);
+  });
+
+  it("is admin-only", async () => {
+    calls.admin = false;
+
+    await expect(setReviewPublishedAction(REVIEW_ID, true)).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+    expect(calls.audit).toEqual([]);
+  });
 });
 
 describe("setReviewInGalleryAction", () => {

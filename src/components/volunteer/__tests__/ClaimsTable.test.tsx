@@ -24,6 +24,7 @@ const rows: MyClaimRow[] = [
     campaignTitle: "Чарівний Миколай",
     status: "claimed",
     claimedAt: new Date("2026-11-01T10:00:00Z"),
+    familyReviewed: false,
   },
   {
     applicationId: "a2",
@@ -33,6 +34,7 @@ const rows: MyClaimRow[] = [
     campaignTitle: "Чарівний Миколай",
     status: "fulfilled",
     claimedAt: new Date("2026-11-02T10:00:00Z"),
+    familyReviewed: false,
   },
 ];
 
@@ -190,6 +192,48 @@ describe("ClaimsTable", () => {
 
   // Each icon says what it does on hover and focus. The bubble's words must be
   // in the control's name, so a voice-control user can say what they read.
+  // Every child held, whatever the status (Vital) — and named for the child,
+  // because the visible words are the same on every row.
+  it("offers the family review on every row, opening its dialog over this view", async () => {
+    await renderTable();
+
+    for (const [id, child] of [
+      ["a1", "Софійка"],
+      ["a2", "Максим"],
+    ]) {
+      const links = screen.getAllByRole("link", {
+        name: t.leaveFamilyReviewFor.replace("{name}", child),
+      });
+      // The table and the phone card.
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        expect(link).toHaveTextContent(t.leaveFamilyReview);
+        expect(link).toHaveAttribute(
+          "href",
+          `/account/volunteer/claims?tab=active&page=2&dialog=family-review&id=${id}`,
+        );
+      }
+    }
+  });
+
+  it("takes the link off once the family is reviewed", async () => {
+    await renderTable([
+      { ...rows[0], familyReviewed: true },
+      { ...rows[1], familyReviewed: false },
+    ]);
+
+    expect(
+      screen.queryByRole("link", {
+        name: t.leaveFamilyReviewFor.replace("{name}", "Софійка"),
+      }),
+    ).toBeNull();
+    expect(
+      screen.getAllByRole("link", {
+        name: t.leaveFamilyReviewFor.replace("{name}", "Максим"),
+      }),
+    ).toHaveLength(2);
+  });
+
   it("labels each icon with its action", async () => {
     await renderTable([
       rows[0]!,

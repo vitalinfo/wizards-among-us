@@ -83,6 +83,25 @@ describe("ReviewFilterForm", () => {
     ]);
   });
 
+  it("offers every kind of review by name, with the applied one selected", () => {
+    renderForm({ kind: "campaign" });
+    const select = screen.getByLabelText(t.kind.label);
+
+    expect(select).toHaveAttribute("name", "kind");
+    expect(select).toHaveValue("campaign");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => [option.getAttribute("value"), option.textContent]),
+    ).toEqual([
+      ["all", t.kind.all],
+      ["application", t.kind.application],
+      ["campaign", t.kind.campaign],
+      ["user", t.kind.user],
+    ]);
+    expect(screen.getByRole("link", { name: t.reset })).toBeInTheDocument();
+  });
+
   it("offers a reset when only the gallery filter is narrowed", () => {
     renderForm({ gallery: "in" });
     expect(screen.getByRole("link", { name: t.reset })).toHaveAttribute(
