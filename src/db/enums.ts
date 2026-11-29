@@ -46,6 +46,12 @@ export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 export const FAQ_STATUSES = ["active", "inactive"] as const;
 export type FaqStatus = (typeof FAQ_STATUSES)[number];
 
+// What a review is about (reviews.entity_type + entity_id): a parent's review
+// of their `application`; a volunteer's of the `campaign` as a whole, or of a
+// family — the parent's `user` row.
+export const REVIEW_ENTITY_TYPES = ["application", "campaign", "user"] as const;
+export type ReviewEntityType = (typeof REVIEW_ENTITY_TYPES)[number];
+
 export const APPLICATION_STATUSES = [
   "draft",
   "submitted",
