@@ -31,6 +31,7 @@
     "fulfilment:revert": "tsx src/scripts/revertFulfilment.ts",
     "applications:duplicates": "tsx src/scripts/duplicateChildren.ts",
     "users:decode-names": "tsx src/scripts/decodeUserNames.ts",
+    "reviews:backfill-entities": "tsx src/scripts/backfillReviewEntities.ts",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:logs": "docker compose logs -f db",
