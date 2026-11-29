@@ -668,6 +668,19 @@ env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'"
 env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm users:decode-names --apply    # rewrites them
 ```
 
+A review is audit-logged by what it is about: `review.created` (a parent's), `review.campaign_created`
+and `review.family_created` (a Чарівник's). The first Чарівник reviews were all logged as
+`review.created`; `reviews:relabel-audit` renames those rows from the review each points at. It
+only touches a row that still says `review.created` and whose review is of that kind, so
+re-running finds nothing to do, and only `action` changes. This is the one deliberate edit to the
+otherwise append-only trail. The output carries counts, id prefixes and timestamps only. It needs
+the target's `DATABASE_URL` and `PGSSLMODE`:
+
+```bash
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm reviews:relabel-audit            # dry run — prints the rows it would rename
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm reviews:relabel-audit --apply    # renames them
+```
+
 ### Telegram notifications
 
 This environment's bot messages the person on the other side of four moments:
