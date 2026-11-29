@@ -58,6 +58,11 @@ export async function submitReviewAction(
     rating: parsed.data.rating,
     body: parsed.data.body,
   });
+  // Lost a race with this parent's own second submit: the unique index kept
+  // the first review, and this one was not written.
+  if (id === null) {
+    return { status: "blocked", reason: "already_reviewed" };
+  }
   await recordAuditLog({
     actor,
     action: "review.created",

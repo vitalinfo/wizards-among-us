@@ -21,6 +21,21 @@ import {
 import { type GalleryPhoto, galleryOrderSeed, GALLERY_SIZE } from "./gallery";
 import { type PublicReview, toPublicReview } from "./mappers";
 
+// A review ABOUT an application — the parent's. The type is part of the match:
+// entity_id alone is an id in whichever table the type names.
+const ABOUT_APPLICATION = eq(reviews.entityType, "application");
+
+function aboutApplication(applicationId: string) {
+  return and(ABOUT_APPLICATION, eq(reviews.entityId, applicationId));
+}
+
+// The same match as a join condition, for the queries that read the
+// application beside its review.
+const REVIEWED_APPLICATION = and(
+  ABOUT_APPLICATION,
+  eq(applications.id, reviews.entityId),
+);
+
 export async function hasReviewed(
   userId: string,
   applicationId: string,
@@ -28,9 +43,7 @@ export async function hasReviewed(
   const [row] = await getDb()
     .select({ id: reviews.id })
     .from(reviews)
-    .where(
-      and(eq(reviews.userId, userId), eq(reviews.applicationId, applicationId)),
-    )
+    .where(and(eq(reviews.userId, userId), aboutApplication(applicationId)))
     .limit(1);
   return row !== undefined;
 }
@@ -50,12 +63,7 @@ export async function getApplicationReview(
       createdAt: reviews.createdAt,
     })
     .from(reviews)
-    .where(
-      and(
-        eq(reviews.applicationId, applicationId),
-        eq(reviews.userId, parentId),
-      ),
-    )
+    .where(and(aboutApplication(applicationId), eq(reviews.userId, parentId)))
     .orderBy(desc(reviews.createdAt), desc(reviews.id))
     .limit(1);
   return row ?? null;
@@ -65,15 +73,20 @@ export async function getApplicationReview(
 // public and appears on the landing page, so an admin decides before anyone
 // sees it.
 //
-// Writes the application BOTH ways — application_id, which everything still
-// reads, and the entity pair with its campaign, which will replace it.
+// Writes the application BOTH ways — the entity pair with its campaign, which
+// everything reads, and application_id, kept until the column is dropped so a
+// rollback to the previous release still finds its reviews.
+//
+// Null when this author has already reviewed it: the unique index
+// (reviews_entity_author_idx) refuses the second row, which is what stops two
+// submits racing past hasReviewed.
 export async function createReview(values: {
   userId: string;
   applicationId: string;
   campaignId: string;
   rating: number;
   body: string | null;
-}): Promise<string> {
+}): Promise<string | null> {
   const [row] = await getDb()
     .insert(reviews)
     .values({
@@ -81,8 +94,9 @@ export async function createReview(values: {
       entityType: "application",
       entityId: values.applicationId,
     })
+    .onConflictDoNothing()
     .returning({ id: reviews.id });
-  return row.id;
+  return row?.id ?? null;
 }
 
 // The public «Відгуки» page (Figma 186:2). The parent's FIRST name only, and
@@ -118,12 +132,12 @@ export async function listPublishedReviews({
       body: reviews.body,
       createdAt: reviews.createdAt,
       authorFirstName: users.firstName,
-      applicationId: reviews.applicationId,
+      applicationId: applications.id,
       socialMediaConsent: applications.socialMediaConsent,
     })
     .from(reviews)
     .innerJoin(users, eq(users.id, reviews.userId))
-    .leftJoin(applications, eq(applications.id, reviews.applicationId))
+    .leftJoin(applications, REVIEWED_APPLICATION)
     .where(eq(reviews.isPublished, true))
     // Shuffled hourly, like the volunteer browse list, so the same reviews
     // are not always the first ones read. The id breaks a hash tie, so the
@@ -165,7 +179,7 @@ function galleryEligibleWhere() {
       .from(applications)
       .where(
         and(
-          eq(applications.id, reviews.applicationId),
+          REVIEWED_APPLICATION,
           eq(applications.socialMediaConsent, true),
           exists(
             db
@@ -203,7 +217,7 @@ async function publicReviewPhoto(
       sizeBytes: applicationFiles.sizeBytes,
     })
     .from(reviews)
-    .innerJoin(applications, eq(applications.id, reviews.applicationId))
+    .innerJoin(applications, REVIEWED_APPLICATION)
     .innerJoin(
       applicationFiles,
       eq(applicationFiles.applicationId, applications.id),
@@ -255,7 +269,9 @@ export async function listGalleryPhotos(
 ): Promise<GalleryPhoto[]> {
   try {
     const rows = await getDb()
-      .select({ id: reviews.id, applicationId: reviews.applicationId })
+      // The entity IS the application here: galleryEligibleWhere matches
+      // only reviews about one.
+      .select({ id: reviews.id, applicationId: reviews.entityId })
       .from(reviews)
       // IN_GALLERY for the partial index; the eligibility check again because
       // a family can withdraw consent after the admin added the photo, and
@@ -269,10 +285,10 @@ export async function listGalleryPhotos(
       .limit(GALLERY_SIZE);
 
     const photos = await latestConfirmationPhotos(
-      rows.flatMap((row) => row.applicationId ?? []),
+      rows.map((row) => row.applicationId),
     );
     return rows.flatMap((row) => {
-      const photo = row.applicationId ? photos.get(row.applicationId) : null;
+      const photo = photos.get(row.applicationId);
       return photo ? [{ reviewId: row.id, version: photo.version }] : [];
     });
   } catch (error) {
@@ -366,7 +382,7 @@ export async function listReviewsForModeration(
     })
     .from(reviews)
     .innerJoin(users, eq(users.id, reviews.userId))
-    .leftJoin(applications, eq(applications.id, reviews.applicationId))
+    .leftJoin(applications, REVIEWED_APPLICATION)
     .where(moderationWhere(filter))
     // id breaks ties, so a review can't appear on two pages or on none.
     .orderBy(desc(reviews.createdAt), desc(reviews.id))

@@ -95,7 +95,8 @@ export async function listMyApplications(
       campaignTitle: campaigns.title,
       reviewed: sql<boolean>`exists (
         select 1 from ${reviews}
-        where ${reviews.applicationId} = ${applications.id}
+        where ${reviews.entityType} = 'application'
+          and ${reviews.entityId} = ${applications.id}
           and ${reviews.userId} = ${parentId}
       )`,
     })

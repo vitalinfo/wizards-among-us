@@ -348,14 +348,16 @@ export const reviews = pgTable(
     applicationId: uuid("application_id").references(() => applications.id),
     // What the review is about, as a type + id pair (like sessions' actor):
     // an application, a campaign, or a family's parent user. No FK — the
-    // target table depends on the type. Step 1 of replacing application_id:
-    // nullable until existing rows are backfilled; new rows write both.
-    entityType: text("entity_type", { enum: REVIEW_ENTITY_TYPES }),
-    entityId: uuid("entity_id"),
+    // target table depends on the type. application_id above is the column
+    // this replaced: still written, no longer read, dropped next.
+    entityType: text("entity_type", { enum: REVIEW_ENTITY_TYPES }).notNull(),
+    entityId: uuid("entity_id").notNull(),
     // The campaign the review belongs to. A family review needs it (its entity
     // is the parent, who returns each year); the others carry it too, so one
-    // unique index can cover every kind later.
-    campaignId: uuid("campaign_id").references(() => campaigns.id),
+    // unique index covers every kind.
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id),
     rating: integer("rating").notNull(), // range (1–5) validated in zod, not a DB CHECK
     body: text("body"),
     isPublished: boolean("is_published").notNull().default(false), // admin-moderated
@@ -368,7 +370,25 @@ export const reviews = pgTable(
   (t) => [
     check(
       "reviews_entity_type_valid",
-      oneOfNullable("entity_type", REVIEW_ENTITY_TYPES),
+      oneOf("entity_type", REVIEW_ENTITY_TYPES),
+    ),
+    // A Чарівник's review of a family is for admins only: it can never be on
+    // the public «Відгуки» page or in the gallery. In the database because it
+    // is a privacy boundary one forgotten condition in a query would cross.
+    check(
+      "reviews_family_review_private",
+      sql.raw(
+        "entity_type <> 'user' or (is_published = false and in_gallery = false)",
+      ),
+    ),
+    // One review per author per thing per campaign: an application once, a
+    // campaign once, a family once each campaign. Entity first, so it also
+    // serves "the review about this application".
+    uniqueIndex("reviews_entity_author_idx").on(
+      t.entityType,
+      t.entityId,
+      t.userId,
+      t.campaignId,
     ),
     index("reviews_user_idx").on(t.userId),
     index("reviews_application_idx").on(t.applicationId),

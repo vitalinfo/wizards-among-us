@@ -91,7 +91,8 @@ async function loadPlan(
     .from(reviews)
     .where(
       and(
-        eq(reviews.applicationId, applicationId),
+        eq(reviews.entityType, "application"),
+        eq(reviews.entityId, applicationId),
         eq(reviews.userId, application.parentId),
       ),
     )
