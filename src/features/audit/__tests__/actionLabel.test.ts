@@ -13,6 +13,7 @@ import {
   auditTypeLabel,
   groupAuditActions,
 } from "../actionLabel";
+import { REVIEW_CREATED_ACTION } from "@/features/reviews/audit";
 import type { TelegramSendResult } from "@/lib/telegramBot";
 import {
   noticeSentAction,
@@ -27,6 +28,20 @@ describe("auditActionLabel", () => {
     expect(auditActionLabel(t, "application.approved")).toBe(
       messages.admin.audit.actions.application.approved,
     );
+  });
+
+  // A review is logged by what it is about, and each kind reads in words.
+  it("names each kind of review that was left", () => {
+    const labels = Object.values(REVIEW_CREATED_ACTION).map((action) =>
+      auditActionLabel(t, action),
+    );
+
+    expect(labels).toEqual([
+      messages.admin.audit.actions.review.created,
+      messages.admin.audit.actions.review.campaign_created,
+      messages.admin.audit.actions.review.family_created,
+    ]);
+    expect(new Set(labels).size).toBe(3);
   });
 
   // No code path writes these two: they record admin fixes made by hand in SQL

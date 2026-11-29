@@ -9,6 +9,7 @@ import {
 } from "@/features/applications/applicationTabs";
 import { getMyApplication } from "@/features/applications/queries";
 import { recordAuditLog } from "@/features/audit/log";
+import { REVIEW_CREATED_ACTION } from "@/features/reviews/audit";
 import type { ReviewActionState } from "@/features/reviews/formState";
 import { createReview, hasReviewed } from "@/features/reviews/queries";
 import { getReviewBlockReason } from "@/features/reviews/authz";
@@ -65,7 +66,7 @@ export async function submitReviewAction(
   }
   await recordAuditLog({
     actor,
-    action: "review.created",
+    action: REVIEW_CREATED_ACTION.application,
     targetType: "review",
     targetId: id,
   });

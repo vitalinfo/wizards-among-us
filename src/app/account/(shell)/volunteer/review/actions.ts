@@ -8,6 +8,7 @@ import { recordAuditLog } from "@/features/audit/log";
 import { getActiveCampaignForIntake } from "@/features/campaigns/queries";
 import { claimsHref, parseClaimsQuery } from "@/features/claims/claimTabs";
 import { countMyClaims } from "@/features/claims/queries";
+import { REVIEW_CREATED_ACTION } from "@/features/reviews/audit";
 import {
   getCampaignReviewBlockReason,
   getFamilyReviewBlockReason,
@@ -72,7 +73,7 @@ export async function submitCampaignReviewAction(
   }
   await recordAuditLog({
     actor,
-    action: "review.created",
+    action: REVIEW_CREATED_ACTION.campaign,
     targetType: "review",
     targetId: id,
   });
@@ -146,7 +147,7 @@ export async function submitFamilyReviewAction(
   }
   await recordAuditLog({
     actor,
-    action: "review.created",
+    action: REVIEW_CREATED_ACTION.user,
     targetType: "review",
     targetId: id,
   });

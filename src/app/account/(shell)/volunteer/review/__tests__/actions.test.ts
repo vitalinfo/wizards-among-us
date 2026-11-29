@@ -109,7 +109,9 @@ describe("submitCampaignReviewAction", () => {
     expect(state.inserts).toEqual([
       { userId: "v1", campaignId: "c1", rating: 4, body: "Було тепло." },
     ]);
-    expect(state.audit).toEqual([{ action: "review.created", targetId: "r1" }]);
+    expect(state.audit).toEqual([
+      { action: "review.campaign_created", targetId: "r1" },
+    ]);
   });
 
   it("sends a signed-out visitor, an admin and a banned user to sign in", async () => {
@@ -233,7 +235,9 @@ describe("submitFamilyReviewAction", () => {
         body: "Довго не відповідали.",
       },
     ]);
-    expect(state.audit).toEqual([{ action: "review.created", targetId: "r1" }]);
+    expect(state.audit).toEqual([
+      { action: "review.family_created", targetId: "r1" },
+    ]);
   });
 
   it("refuses a child this Чарівник does not hold", async () => {
