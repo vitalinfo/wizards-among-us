@@ -345,11 +345,9 @@ export const reviews = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id),
-    applicationId: uuid("application_id").references(() => applications.id),
     // What the review is about, as a type + id pair (like sessions' actor):
     // an application, a campaign, or a family's parent user. No FK — the
-    // target table depends on the type. application_id above is the column
-    // this replaced: still written, no longer read, dropped next.
+    // target table depends on the type.
     entityType: text("entity_type", { enum: REVIEW_ENTITY_TYPES }).notNull(),
     entityId: uuid("entity_id").notNull(),
     // The campaign the review belongs to. A family review needs it (its entity
@@ -391,7 +389,6 @@ export const reviews = pgTable(
       t.campaignId,
     ),
     index("reviews_user_idx").on(t.userId),
-    index("reviews_application_idx").on(t.applicationId),
     // Partial: the gallery reads only the rows that are in it, a small slice
     // of a table that grows with every fulfilled wish.
     index("reviews_in_gallery_idx")

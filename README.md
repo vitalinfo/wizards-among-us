@@ -668,19 +668,6 @@ env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'"
 env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm users:decode-names --apply    # rewrites them
 ```
 
-`reviews.application_id` is being replaced by a type + id pair (`entity_type` + `entity_id`, with
-`campaign_id`), so a review can be about an application, a campaign or a family. New reviews write
-the pair; `reviews:backfill-entities` gives it to the ones written before it existed, from the
-application each is about. One UPDATE that only touches rows whose pair is still empty, so
-re-running finds nothing to do. A review with neither an application nor a pair is listed and
-the run exits non-zero. The output carries counts and id prefixes only. It needs the target's
-`DATABASE_URL` and `PGSSLMODE`:
-
-```bash
-env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm reviews:backfill-entities            # dry run — prints the counts
-env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm reviews:backfill-entities --apply    # fills them in
-```
-
 ### Telegram notifications
 
 This environment's bot messages the person on the other side of four moments:
