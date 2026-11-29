@@ -656,6 +656,18 @@ and `PGSSLMODE`:
 env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm applications:duplicates
 ```
 
+Telegram's OpenID Connect login sends names HTML-escaped (`Мар&#39;яна`), and until login
+decoded them they were stored that way. A person heals on their next sign-in, which resyncs the
+name; `users:decode-names` repairs the rest — `users.first_name` / `last_name` and the copy in the
+Telegram identity's `data` — with the same decoder login uses. Each write matches the names it
+read, so someone who signs in mid-run keeps what their login wrote. The output carries ids and
+the names before and after. It needs the target's `DATABASE_URL` and `PGSSLMODE`:
+
+```bash
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm users:decode-names            # dry run — prints what it would change
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm users:decode-names --apply    # rewrites them
+```
+
 ### Telegram notifications
 
 This environment's bot messages the person on the other side of four moments:

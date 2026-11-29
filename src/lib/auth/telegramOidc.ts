@@ -125,6 +125,37 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
+// Telegram's ID token carries names HTML-escaped (`Мар&#39;яна`, seen on prod).
+// We store plain text and React escapes on render, so undo it here. One pass, so
+// a literal `&amp;#39;` becomes `&#39;` and is not decoded twice.
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+export function decodeHtmlEntities(value: string): string {
+  return value.replace(
+    /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi,
+    (match, dec?: string, hex?: string, name?: string) => {
+      if (name) {
+        return NAMED_ENTITIES[name.toLowerCase()] ?? match;
+      }
+      const codePoint = dec ? Number(dec) : parseInt(hex ?? "", 16);
+      return codePoint > 0 && codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint)
+        : match;
+    },
+  );
+}
+
+function optionalName(value: unknown): string | undefined {
+  const text = optionalString(value);
+  return text === undefined ? undefined : decodeHtmlEntities(text);
+}
+
 // Verifies the ID token (signature against Telegram's published keys, issuer,
 // audience = our bot, expiry) and maps it to the profile the rest of login
 // already uses.
@@ -158,7 +189,7 @@ export async function profileFromIdToken(
   }
 
   const firstName =
-    optionalString(payload.given_name) ?? optionalString(payload.name);
+    optionalName(payload.given_name) ?? optionalName(payload.name);
   if (!firstName) {
     throw new Error("Telegram ID token has no name");
   }
@@ -166,7 +197,7 @@ export async function profileFromIdToken(
   return {
     id,
     firstName,
-    lastName: optionalString(payload.family_name),
+    lastName: optionalName(payload.family_name),
     username: optionalString(payload.preferred_username),
     photoUrl: optionalString(payload.picture),
     authDate: payload.iat ?? Math.floor(Date.now() / 1000),
