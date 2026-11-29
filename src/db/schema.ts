@@ -23,6 +23,7 @@ import {
   FAQ_STATUSES,
   FILE_KINDS,
   IDENTITY_PROVIDERS,
+  REVIEW_ENTITY_TYPES,
   UKRAINE_REGIONS,
   USER_ROLES,
 } from "./enums";
@@ -345,6 +346,16 @@ export const reviews = pgTable(
       .notNull()
       .references(() => users.id),
     applicationId: uuid("application_id").references(() => applications.id),
+    // What the review is about, as a type + id pair (like sessions' actor):
+    // an application, a campaign, or a family's parent user. No FK — the
+    // target table depends on the type. Step 1 of replacing application_id:
+    // nullable until existing rows are backfilled; new rows write both.
+    entityType: text("entity_type", { enum: REVIEW_ENTITY_TYPES }),
+    entityId: uuid("entity_id"),
+    // The campaign the review belongs to. A family review needs it (its entity
+    // is the parent, who returns each year); the others carry it too, so one
+    // unique index can cover every kind later.
+    campaignId: uuid("campaign_id").references(() => campaigns.id),
     rating: integer("rating").notNull(), // range (1–5) validated in zod, not a DB CHECK
     body: text("body"),
     isPublished: boolean("is_published").notNull().default(false), // admin-moderated
@@ -355,6 +366,10 @@ export const reviews = pgTable(
     ...timestamps(),
   },
   (t) => [
+    check(
+      "reviews_entity_type_valid",
+      oneOfNullable("entity_type", REVIEW_ENTITY_TYPES),
+    ),
     index("reviews_user_idx").on(t.userId),
     index("reviews_application_idx").on(t.applicationId),
     // Partial: the gallery reads only the rows that are in it, a small slice

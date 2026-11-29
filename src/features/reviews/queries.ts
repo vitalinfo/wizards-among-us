@@ -64,15 +64,23 @@ export async function getApplicationReview(
 // Born UNPUBLISHED (the column default): a review is written by a member of the
 // public and appears on the landing page, so an admin decides before anyone
 // sees it.
+//
+// Writes the application BOTH ways — application_id, which everything still
+// reads, and the entity pair with its campaign, which will replace it.
 export async function createReview(values: {
   userId: string;
   applicationId: string;
+  campaignId: string;
   rating: number;
   body: string | null;
 }): Promise<string> {
   const [row] = await getDb()
     .insert(reviews)
-    .values(values)
+    .values({
+      ...values,
+      entityType: "application",
+      entityId: values.applicationId,
+    })
     .returning({ id: reviews.id });
   return row.id;
 }

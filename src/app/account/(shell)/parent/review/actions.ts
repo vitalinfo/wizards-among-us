@@ -54,6 +54,7 @@ export async function submitReviewAction(
   const id = await createReview({
     userId: actor.id,
     applicationId,
+    campaignId: application.campaignId,
     rating: parsed.data.rating,
     body: parsed.data.body,
   });
