@@ -4,6 +4,7 @@ import {
   ALL_REVIEWS,
   isNarrowed,
   parseReviewGalleryFilter,
+  parseReviewKindFilter,
   parseReviewListFilter,
   parseReviewsPage,
   parseReviewStatusFilter,
@@ -41,11 +42,30 @@ describe("parseReviewGalleryFilter", () => {
   });
 });
 
+describe("parseReviewKindFilter", () => {
+  it("accepts a review from a family and one from a Чарівник", () => {
+    expect(parseReviewKindFilter("all")).toBe("all");
+    expect(parseReviewKindFilter("application")).toBe("application");
+    expect(parseReviewKindFilter("campaign")).toBe("campaign");
+    expect(parseReviewKindFilter("user")).toBe("user");
+  });
+
+  it("reads anything else as all", () => {
+    expect(parseReviewKindFilter(undefined)).toBe("all");
+    expect(parseReviewKindFilter("wizard")).toBe("all");
+    expect(parseReviewKindFilter(["campaign"])).toBe("all");
+  });
+});
+
 describe("parseReviewListFilter", () => {
-  it("reads both filters from the search params", () => {
+  it("reads every filter from the search params", () => {
     expect(
-      parseReviewListFilter({ status: "hidden", gallery: "eligible" }),
-    ).toEqual({ status: "hidden", gallery: "eligible" });
+      parseReviewListFilter({
+        status: "hidden",
+        gallery: "eligible",
+        kind: "campaign",
+      }),
+    ).toEqual({ status: "hidden", gallery: "eligible", kind: "campaign" });
   });
 
   // The actions re-parse what the client bound, so anything at all may arrive.
@@ -60,10 +80,15 @@ describe("parseReviewListFilter", () => {
 });
 
 describe("isNarrowed", () => {
-  it("is false only when both filters are all", () => {
+  it("is false only when every filter is all", () => {
     expect(isNarrowed(ALL_REVIEWS)).toBe(false);
-    expect(isNarrowed({ status: "published", gallery: "all" })).toBe(true);
-    expect(isNarrowed({ status: "all", gallery: "in" })).toBe(true);
+    expect(isNarrowed({ ...ALL_REVIEWS, kind: "campaign" })).toBe(true);
+    expect(
+      isNarrowed({ ...ALL_REVIEWS, status: "published", gallery: "all" }),
+    ).toBe(true);
+    expect(isNarrowed({ ...ALL_REVIEWS, status: "all", gallery: "in" })).toBe(
+      true,
+    );
   });
 });
 
@@ -73,20 +98,23 @@ describe("reviewsHref", () => {
   });
 
   it("carries a narrowed status and gallery filter", () => {
-    expect(reviewsHref({ status: "hidden", gallery: "all" })).toBe(
-      "/admin/reviews?status=hidden",
-    );
-    expect(reviewsHref({ status: "all", gallery: "eligible" })).toBe(
-      "/admin/reviews?gallery=eligible",
+    expect(
+      reviewsHref({ ...ALL_REVIEWS, status: "hidden", gallery: "all" }),
+    ).toBe("/admin/reviews?status=hidden");
+    expect(
+      reviewsHref({ ...ALL_REVIEWS, status: "all", gallery: "eligible" }),
+    ).toBe("/admin/reviews?gallery=eligible");
+    expect(reviewsHref({ ...ALL_REVIEWS, kind: "campaign" }, 2)).toBe(
+      "/admin/reviews?kind=campaign&page=2",
     );
   });
 
   it("carries a page past the first, with or without filters", () => {
     expect(reviewsHref(ALL_REVIEWS, 1)).toBe("/admin/reviews");
     expect(reviewsHref(ALL_REVIEWS, 2)).toBe("/admin/reviews?page=2");
-    expect(reviewsHref({ status: "published", gallery: "in" }, 3)).toBe(
-      "/admin/reviews?status=published&gallery=in&page=3",
-    );
+    expect(
+      reviewsHref({ ...ALL_REVIEWS, status: "published", gallery: "in" }, 3),
+    ).toBe("/admin/reviews?status=published&gallery=in&page=3");
   });
 
   // The actions redirect through both: whatever the client bound, it lands

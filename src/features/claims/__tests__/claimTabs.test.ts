@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   CLAIM_TABS,
   claimDialogHref,
+  claimsFamilyReviewHref,
   claimsHref,
+  claimsReviewHref,
+  isClaimsReviewDialog,
   parseClaimDialog,
   parseClaimsQuery,
+  parseFamilyReviewDialog,
 } from "../claimTabs";
 
 describe("parseClaimsQuery", () => {
@@ -63,6 +67,48 @@ describe("claim dialogs", () => {
     ).toBe(
       "/account/volunteer/claims?tab=active&page=2&per=20&dialog=unprocess&id=a2",
     );
+  });
+
+  // The review of the campaign is about no one child, so it carries no id.
+  it("builds the campaign review's url on top of the current view", () => {
+    expect(claimsReviewHref({ tab: "all", page: 1, per: 10 })).toBe(
+      "/account/volunteer/claims?dialog=review",
+    );
+    expect(claimsReviewHref({ tab: "active", page: 2, per: 20 })).toBe(
+      "/account/volunteer/claims?tab=active&page=2&per=20&dialog=review",
+    );
+  });
+
+  it("opens the campaign review for its own dialog value only", () => {
+    expect(isClaimsReviewDialog({ dialog: "review" })).toBe(true);
+    expect(isClaimsReviewDialog({ dialog: "process" })).toBe(false);
+    expect(isClaimsReviewDialog({})).toBe(false);
+    // And a child's dialog never reads it as its own.
+    expect(parseClaimDialog({ dialog: "review", id: "a1" })).toBeNull();
+  });
+
+  // The family review names the row it was opened from, and nothing about
+  // the family.
+  it("builds the family review's url from the child's application", () => {
+    expect(claimsFamilyReviewHref({ tab: "all", page: 1, per: 10 }, "a1")).toBe(
+      "/account/volunteer/claims?dialog=family-review&id=a1",
+    );
+    expect(
+      claimsFamilyReviewHref({ tab: "completed", page: 3, per: 5 }, "a2"),
+    ).toBe(
+      "/account/volunteer/claims?tab=completed&page=3&per=5&dialog=family-review&id=a2",
+    );
+  });
+
+  it("reads the family review's application, and nothing from another dialog", () => {
+    expect(parseFamilyReviewDialog({ dialog: "family-review", id: "a1" })).toBe(
+      "a1",
+    );
+    expect(parseFamilyReviewDialog({ dialog: "family-review" })).toBeNull();
+    expect(parseFamilyReviewDialog({ dialog: "review", id: "a1" })).toBeNull();
+    expect(parseFamilyReviewDialog({ dialog: "process", id: "a1" })).toBeNull();
+    expect(parseClaimDialog({ dialog: "family-review", id: "a1" })).toBeNull();
+    expect(isClaimsReviewDialog({ dialog: "family-review" })).toBe(false);
   });
 
   it("parses the two dialogs and nothing else", () => {

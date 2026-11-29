@@ -33,7 +33,12 @@ const ACTION_BUTTON =
 export default async function AdminReviewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; gallery?: string; page?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    gallery?: string;
+    kind?: string;
+    page?: string;
+  }>;
 }) {
   const actor = await getSessionActor();
   if (!isAdmin(actor)) {
@@ -85,9 +90,14 @@ export default async function AdminReviewsPage({
                       rating={review.rating}
                       label={t("rating", { rating: review.rating })}
                     />
-                    {/* State by text, not colour alone. */}
+                    {/* State by text, not colour alone. A Чарівник's review
+                        of a family is never public, and says so. */}
                     <span className="border-border text-muted-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium">
-                      {review.isPublished ? t("published") : t("hidden")}
+                      {review.entityType === "user"
+                        ? t("private")
+                        : review.isPublished
+                          ? t("published")
+                          : t("hidden")}
                     </span>
                     {review.inGallery ? (
                       <span className="border-border text-muted-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium">
@@ -107,51 +117,79 @@ export default async function AdminReviewsPage({
                   <p className="text-muted-foreground text-xs">
                     {/* The full identity is visible HERE, to an admin deciding —
                         only the first name is ever published. */}
-                    {t.rich("byline", {
-                      author:
-                        review.authorFirstName ??
-                        (review.authorUsername
-                          ? `@${review.authorUsername}`
-                          : t("anonymous")),
-                      child: review.childName ?? "—",
-                      date: format.dateTime(review.createdAt, "short"),
-                      authorLink: (chunks) => (
-                        <Link
-                          href={`/admin/users/${review.authorId}`}
-                          className="text-primary font-semibold underline underline-offset-4"
-                        >
-                          {chunks}
-                        </Link>
-                      ),
-                      childLink: (chunks) =>
-                        review.applicationId ? (
+                    {t.rich(
+                      review.entityType === "campaign"
+                        ? "bylineCampaign"
+                        : review.entityType === "user"
+                          ? "bylineFamily"
+                          : "byline",
+                      {
+                        author:
+                          review.authorFirstName ??
+                          (review.authorUsername
+                            ? `@${review.authorUsername}`
+                            : t("anonymous")),
+                        child: review.childName ?? "—",
+                        campaign: review.campaignTitle,
+                        family:
+                          review.familyFirstName ??
+                          (review.familyUsername
+                            ? `@${review.familyUsername}`
+                            : t("anonymous")),
+                        familyLink: (chunks) =>
+                          review.familyId ? (
+                            <Link
+                              href={`/admin/users/${review.familyId}`}
+                              className="text-primary font-semibold underline underline-offset-4"
+                            >
+                              {chunks}
+                            </Link>
+                          ) : (
+                            chunks
+                          ),
+                        date: format.dateTime(review.createdAt, "short"),
+                        authorLink: (chunks) => (
                           <Link
-                            href={`/admin/applications/${review.applicationId}`}
+                            href={`/admin/users/${review.authorId}`}
                             className="text-primary font-semibold underline underline-offset-4"
                           >
                             {chunks}
                           </Link>
-                        ) : (
-                          chunks
                         ),
-                    })}
+                        childLink: (chunks) =>
+                          review.applicationId ? (
+                            <Link
+                              href={`/admin/applications/${review.applicationId}`}
+                              className="text-primary font-semibold underline underline-offset-4"
+                            >
+                              {chunks}
+                            </Link>
+                          ) : (
+                            chunks
+                          ),
+                      },
+                    )}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-2">
-                    <form
-                      action={setReviewPublishedAction.bind(
-                        null,
-                        review.id,
-                        !review.isPublished,
-                        filter,
-                        page,
-                      )}
-                    >
-                      <button type="submit" className={ACTION_BUTTON}>
-                        {review.isPublished
-                          ? t("unpublishCta")
-                          : t("publishCta")}
-                      </button>
-                    </form>
+                    {/* No publishing for a review of a family: it is for
+                        admins only (and refused in SQL either way). */}
+                    {review.entityType === "user" ? null : (
+                      <form
+                        action={setReviewPublishedAction.bind(
+                          null,
+                          review.id,
+                          !review.isPublished,
+                          filter,
+                          page,
+                        )}
+                      >
+                        <button type="submit" className={ACTION_BUTTON}>
+                          {review.isPublished
+                            ? t("unpublishCta")
+                            : t("publishCta")}
+                        </button>
+                      </form>
+                    )}
                     {/* Removing stays offered even if the family is no longer
                         eligible, so a photo already in the gallery can always
                         be taken out. */}

@@ -3,10 +3,11 @@
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
 
-import { submitReviewAction } from "@/app/account/(shell)/parent/review/actions";
 import { TextAreaField } from "@/components/forms/TextAreaField";
-import type { ApplicationsQuery } from "@/features/applications/applicationTabs";
-import { initialReviewActionState } from "@/features/reviews/formState";
+import {
+  initialReviewActionState,
+  type ReviewActionState,
+} from "@/features/reviews/formState";
 
 const RATINGS = [5, 4, 3, 2, 1] as const;
 
@@ -15,17 +16,23 @@ const RATINGS = [5, 4, 3, 2, 1] as const;
 // rather than a star widget — native inputs are keyboard- and
 // screen-reader-operable for free, and a five-item radio group is exactly what
 // this is.
+//
+// One form for every review: a parent about their application, a Чарівник
+// about the campaign or about a family. Whoever draws it binds the action;
+// `copy` is the messages it speaks in (the same keys in each).
 export function ReviewForm({
-  applicationId,
-  view,
+  action,
+  copy,
 }: {
-  applicationId: string;
-  // The list's tab, page and size, to land back on after sending.
-  view: ApplicationsQuery;
+  action: (
+    state: ReviewActionState,
+    formData: FormData,
+  ) => Promise<ReviewActionState>;
+  copy: "parent.review" | "volunteer.review" | "volunteer.familyReview";
 }) {
-  const t = useTranslations("parent.review");
+  const t = useTranslations(copy);
   const [state, formAction, pending] = useActionState(
-    submitReviewAction.bind(null, applicationId, view),
+    action,
     initialReviewActionState,
   );
 
@@ -33,7 +40,7 @@ export function ReviewForm({
     state.status === "invalid"
       ? t("errors.invalid")
       : state.status === "blocked"
-        ? t(`errors.${state.reason ?? "not_owner"}`)
+        ? t(`errors.${state.reason}`)
         : null;
 
   return (

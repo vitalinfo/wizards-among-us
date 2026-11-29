@@ -24,13 +24,14 @@ const data = vi.hoisted(() => ({
   rows: [] as ReviewRow[],
   // The filter's total; null means "just the rows on this page".
   total: null as number | null,
-  filter: undefined as { status: string; gallery: string } | undefined,
+  filter: undefined as
+    { status: string; gallery: string; kind: string } | undefined,
   slice: undefined as { limit: number; offset: number } | undefined,
 }));
 vi.mock("@/features/reviews/queries", () => ({
   countReviewsForModeration: async () => data.total ?? data.rows.length,
   listReviewsForModeration: async (
-    filter: { status: string; gallery: string },
+    filter: { status: string; gallery: string; kind: string },
     slice: { limit: number; offset: number },
   ) => {
     data.filter = filter;
@@ -78,6 +79,7 @@ import AdminReviewsPage from "../page";
 const t = messages.admin.reviews;
 const USER_ID = "d75c6aa0-d3c3-468b-bffa-6ca82a25a1da";
 const APPLICATION_ID = "0f1e2d3c-4b5a-4968-8776-655443322110";
+const FAMILY_ID = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const FILE_ID = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
 
 function review(overrides: Partial<ReviewRow>): ReviewRow {
@@ -91,6 +93,11 @@ function review(overrides: Partial<ReviewRow>): ReviewRow {
     authorId: USER_ID,
     authorFirstName: "Олена",
     authorUsername: "olena",
+    entityType: "application",
+    campaignTitle: "Святий Миколай 2026",
+    familyId: null,
+    familyFirstName: null,
+    familyUsername: null,
     applicationId: APPLICATION_ID,
     childName: "Марко",
     socialMediaConsent: true,
@@ -105,13 +112,19 @@ async function renderPage(
   {
     page,
     gallery,
+    kind,
     total = null,
-  }: { page?: string; gallery?: string; total?: number | null } = {},
+  }: {
+    page?: string;
+    gallery?: string;
+    kind?: string;
+    total?: number | null;
+  } = {},
 ) {
   data.rows = rows;
   data.total = total;
   const ui = await AdminReviewsPage({
-    searchParams: Promise.resolve({ status, gallery, page }),
+    searchParams: Promise.resolve({ status, gallery, kind, page }),
   });
   // The photo's lightbox is a client component inside the server tree.
   return render(
@@ -168,7 +181,11 @@ describe("AdminReviewsPage", () => {
   it("narrows the list to the gallery filter in the url, alongside the status", async () => {
     await renderPage([review({})], "published", { gallery: "eligible" });
 
-    expect(data.filter).toEqual({ status: "published", gallery: "eligible" });
+    expect(data.filter).toEqual({
+      status: "published",
+      gallery: "eligible",
+      kind: "all",
+    });
     expect(screen.getByLabelText(t.filter.gallery.label)).toHaveValue(
       "eligible",
     );
@@ -261,6 +278,74 @@ describe("AdminReviewsPage", () => {
       `/admin/applications/${APPLICATION_ID}`,
     );
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  // A Чарівник's review of the campaign has no child to name: the byline says
+  // whose words these are and which campaign, and offers no gallery button.
+  it("names the campaign for a Чарівник's overall review", async () => {
+    const { container } = await renderPage([
+      review({
+        entityType: "campaign",
+        applicationId: null,
+        childName: null,
+        socialMediaConsent: null,
+      }),
+    ]);
+
+    const item = screen.getByRole("listitem");
+    expect(item).toHaveTextContent(
+      "Чарівник про ініціативу «Святий Миколай 2026»",
+    );
+    expect(item).not.toHaveTextContent("дитина");
+    // Only the author is a link.
+    expect(within(item).getAllByRole("link")).toHaveLength(1);
+    expect(
+      within(item).getByRole("button", { name: t.publishCta }),
+    ).toBeInTheDocument();
+    expect(
+      within(item).queryByRole("button", { name: t.addToGalleryCta }),
+    ).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  // A Чарівник's review of a family is for admins only: the row names the
+  // family, says by text that it is not public, and has nothing to publish.
+  it("names the family for a Чарівник's review of one, and offers no publishing", async () => {
+    const { container } = await renderPage([
+      review({
+        entityType: "user",
+        applicationId: null,
+        childName: null,
+        socialMediaConsent: null,
+        familyId: FAMILY_ID,
+        familyFirstName: "Петро",
+      }),
+    ]);
+
+    const item = screen.getByRole("listitem");
+    expect(item).toHaveTextContent("Чарівник про родину Петро");
+    expect(within(item).getByRole("link", { name: "Петро" })).toHaveAttribute(
+      "href",
+      `/admin/users/${FAMILY_ID}`,
+    );
+    expect(within(item).getByText(t.private)).toBeInTheDocument();
+    expect(within(item).queryByText(t.hidden)).toBeNull();
+    expect(within(item).queryByRole("button")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("narrows the list to the kind in the url, and keeps it in the pager", async () => {
+    await renderPage([review({ entityType: "campaign" })], undefined, {
+      kind: "campaign",
+      total: 60,
+    });
+
+    expect(data.filter?.kind).toBe("campaign");
+    expect(screen.getByLabelText(t.filter.kind.label)).toHaveValue("campaign");
+    expect(screen.getByRole("link", { name: "next" })).toHaveAttribute(
+      "href",
+      "/admin/reviews?kind=campaign&page=2",
+    );
   });
 
   it("falls back to the @username, and leaves an unlinked review's child as plain text", async () => {

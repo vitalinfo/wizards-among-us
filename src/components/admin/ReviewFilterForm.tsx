@@ -7,6 +7,7 @@ import {
   ALL_REVIEWS,
   isNarrowed,
   REVIEW_GALLERY_FILTERS,
+  REVIEW_KIND_FILTERS,
   REVIEW_STATUS_FILTERS,
   type ReviewListFilter,
   reviewsHref,
@@ -39,6 +40,15 @@ export function ReviewFilterForm({ filter }: { filter: ReviewListFilter }) {
         label: t(`gallery.${value}`),
       })),
     },
+    {
+      name: "kind",
+      label: t("kind.label"),
+      value: filter.kind,
+      options: REVIEW_KIND_FILTERS.map((value) => ({
+        value,
+        label: t(`kind.${value}`),
+      })),
+    },
   ];
 
   return (
@@ -46,7 +56,7 @@ export function ReviewFilterForm({ filter }: { filter: ReviewListFilter }) {
     // is a client-side navigation that re-renders this tree in place, so
     // without a remount the old value would stay on screen.
     <form
-      key={`${filter.status}:${filter.gallery}`}
+      key={`${filter.status}:${filter.gallery}:${filter.kind}`}
       method="get"
       action="/admin/reviews"
       aria-label={t("legend")}

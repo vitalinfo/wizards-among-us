@@ -9,7 +9,11 @@ import {
 } from "@/components/icons";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ClaimStatusBadge } from "@/components/volunteer/ClaimStatusBadge";
-import { claimDialogHref, type ClaimsQuery } from "@/features/claims/claimTabs";
+import {
+  claimDialogHref,
+  claimsFamilyReviewHref,
+  type ClaimsQuery,
+} from "@/features/claims/claimTabs";
 import type { MyClaimRow } from "@/features/claims/queries";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +59,21 @@ export async function ClaimsTable({
       : row.status === "processed"
         ? ("processed" as const)
         : ("active" as const);
+
+  // The review of the child's family, on every child held — until it is left.
+  // One per family: writing it from one child's row takes the link off that
+  // family's other children too. The words are the same on every row, so the
+  // accessible name says whose family.
+  const reviewLink = (row: MyClaimRow) =>
+    row.familyReviewed ? null : (
+      <Link
+        href={claimsFamilyReviewHref(query, row.applicationId)}
+        aria-label={t("leaveFamilyReviewFor", { name: name(row) })}
+        className={REVIEW}
+      >
+        {t("leaveFamilyReview")}
+      </Link>
+    );
 
   // The optional «Опрацьовано» mark: set on a claimed child, taken off a
   // processed one — each behind a confirmation drawn over the list. The icon
@@ -156,7 +175,12 @@ export async function ClaimsTable({
                   {row.campaignTitle}
                 </td>
                 <td className={cell}>
-                  <ClaimStatusBadge state={state(row)} />
+                  {/* The link under its pill, centred on it — as «Мої заявки»
+                      draws the parent's (Vital). */}
+                  <div className="inline-flex flex-col items-center gap-2 text-center">
+                    <ClaimStatusBadge state={state(row)} />
+                    {reviewLink(row)}
+                  </div>
                 </td>
                 <td className={cell}>
                   <div className="flex items-center justify-end gap-6">
@@ -181,7 +205,13 @@ export async function ClaimsTable({
                 its width: an inline-flex child of a flex column is stretched by
                 the default align-items. */}
             <div className="flex min-w-0 flex-col items-start gap-3">
-              <ClaimStatusBadge state={state(row)} />
+              {/* The link beside its pill, as on the parent's card. */}
+              <div className="flex items-center gap-[15px]">
+                <span className="shrink-0">
+                  <ClaimStatusBadge state={state(row)} />
+                </span>
+                {reviewLink(row)}
+              </div>
               <p className="text-lg leading-[19px] font-medium tracking-[-0.06em]">
                 {nameLink(row)}
               </p>
@@ -207,6 +237,10 @@ export async function ClaimsTable({
     </>
   );
 }
+
+// The same link as the parent's «Залишити відгук» on «Мої заявки» (Vital).
+const REVIEW =
+  "text-primary focus-visible:outline-ring rounded text-sm leading-[18px] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 lg:text-base lg:whitespace-nowrap";
 
 // Underlined always, not only on hover: there is no hover on a phone, and the
 // underline is what says "this opens".

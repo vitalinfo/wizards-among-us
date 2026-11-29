@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 
 import { deleteDraftAction } from "@/app/account/(shell)/parent/applications/actions";
+import { submitReviewAction } from "@/app/account/(shell)/parent/review/actions";
 import { ConfirmReceiptForm } from "@/components/parent/ConfirmReceiptForm";
 import { ReviewForm } from "@/components/parent/ReviewForm";
 import { Modal } from "@/components/ui/Modal";
@@ -91,7 +92,10 @@ export async function ApplicationDialogModal({
       closeHref={close}
       closeLabel={tCommon("close")}
     >
-      <ReviewForm applicationId={loaded.application.id} view={view} />
+      <ReviewForm
+        copy="parent.review"
+        action={submitReviewAction.bind(null, loaded.application.id, view)}
+      />
     </Modal>
   );
 }

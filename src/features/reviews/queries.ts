@@ -6,12 +6,20 @@ import {
   eq,
   exists,
   inArray,
+  ne,
   type SQL,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { getDb } from "@/db";
-import { applicationFiles, applications, reviews, users } from "@/db/schema";
+import {
+  applicationFiles,
+  applications,
+  campaigns,
+  reviews,
+  users,
+} from "@/db/schema";
 
 import {
   ALL_REVIEWS,
@@ -44,6 +52,48 @@ export async function hasReviewed(
     .select({ id: reviews.id })
     .from(reviews)
     .where(and(eq(reviews.userId, userId), aboutApplication(applicationId)))
+    .limit(1);
+  return row !== undefined;
+}
+
+// Whether this Чарівник has left their review of the campaign as a whole.
+export async function hasReviewedCampaign(
+  userId: string,
+  campaignId: string,
+): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: reviews.id })
+    .from(reviews)
+    .where(
+      and(
+        eq(reviews.userId, userId),
+        eq(reviews.entityType, "campaign"),
+        eq(reviews.entityId, campaignId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+// Whether this Чарівник has left their review of this family — the parent's
+// user — in this campaign. Per campaign: the same family may come back next
+// year, to the same Чарівник.
+export async function hasReviewedFamily(
+  userId: string,
+  parentId: string,
+  campaignId: string,
+): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: reviews.id })
+    .from(reviews)
+    .where(
+      and(
+        eq(reviews.userId, userId),
+        eq(reviews.entityType, "user"),
+        eq(reviews.entityId, parentId),
+        eq(reviews.campaignId, campaignId),
+      ),
+    )
     .limit(1);
   return row !== undefined;
 }
@@ -93,6 +143,27 @@ export async function createReview(values: {
       ...values,
       entityType: "application",
       entityId: values.applicationId,
+    })
+    .onConflictDoNothing()
+    .returning({ id: reviews.id });
+  return row?.id ?? null;
+}
+
+// A Чарівник's review of the campaign as a whole: the campaign is both what
+// it is about and the campaign it belongs to. Unpublished like any other, and
+// null on a second one for the same reason as createReview.
+export async function createCampaignReview(values: {
+  userId: string;
+  campaignId: string;
+  rating: number;
+  body: string | null;
+}): Promise<string | null> {
+  const [row] = await getDb()
+    .insert(reviews)
+    .values({
+      ...values,
+      entityType: "campaign",
+      entityId: values.campaignId,
     })
     .onConflictDoNothing()
     .returning({ id: reviews.id });
@@ -330,8 +401,29 @@ async function latestConfirmationPhotos(
   return photos;
 }
 
-function moderationWhere({ status, gallery }: ReviewListFilter) {
+// A Чарівник's review of a family: about the parent's user, in one campaign.
+// For admins only — it is never published (setReviewPublished refuses it, and
+// so does the reviews_family_review_private CHECK). Null on a second one, as
+// createReview.
+export async function createFamilyReview(values: {
+  userId: string;
+  parentId: string;
+  campaignId: string;
+  rating: number;
+  body: string | null;
+}): Promise<string | null> {
+  const { parentId, ...review } = values;
+  const [row] = await getDb()
+    .insert(reviews)
+    .values({ ...review, entityType: "user", entityId: parentId })
+    .onConflictDoNothing()
+    .returning({ id: reviews.id });
+  return row?.id ?? null;
+}
+
+function moderationWhere({ status, gallery, kind }: ReviewListFilter) {
   return and(
+    kind === "all" ? undefined : eq(reviews.entityType, kind),
     status === "all"
       ? undefined
       : eq(reviews.isPublished, status === "published"),
@@ -365,6 +457,8 @@ export async function listReviewsForModeration(
     offset: 0,
   },
 ) {
+  // The family a Чарівник's review is about: the parent's user row.
+  const family = alias(users, "family");
   const rows = await getDb()
     .select({
       id: reviews.id,
@@ -376,13 +470,25 @@ export async function listReviewsForModeration(
       authorId: reviews.userId,
       authorFirstName: users.firstName,
       authorUsername: users.username,
+      // What the review is about, and the campaign it belongs to — a
+      // Чарівник's overall review has no application to name.
+      entityType: reviews.entityType,
+      campaignTitle: campaigns.title,
+      familyId: family.id,
+      familyFirstName: family.firstName,
+      familyUsername: family.username,
       applicationId: applications.id,
       childName: applications.childName,
       socialMediaConsent: applications.socialMediaConsent,
     })
     .from(reviews)
     .innerJoin(users, eq(users.id, reviews.userId))
+    .innerJoin(campaigns, eq(campaigns.id, reviews.campaignId))
     .leftJoin(applications, REVIEWED_APPLICATION)
+    .leftJoin(
+      family,
+      and(eq(reviews.entityType, "user"), eq(family.id, reviews.entityId)),
+    )
     .where(moderationWhere(filter))
     // id breaks ties, so a review can't appear on two pages or on none.
     .orderBy(desc(reviews.createdAt), desc(reviews.id))
@@ -401,11 +507,24 @@ export async function listReviewsForModeration(
   }));
 }
 
+// Publishing is refused in SQL for a Чарівник's review of a family, whatever
+// page or stale form asked: those are for admins only. Returns whether a row
+// was written — false for that refusal, or a review that is gone.
 export async function setReviewPublished(
   id: string,
   isPublished: boolean,
-): Promise<void> {
-  await getDb().update(reviews).set({ isPublished }).where(eq(reviews.id, id));
+): Promise<boolean> {
+  const rows = await getDb()
+    .update(reviews)
+    .set({ isPublished })
+    .where(
+      and(
+        eq(reviews.id, id),
+        isPublished ? ne(reviews.entityType, "user") : undefined,
+      ),
+    )
+    .returning({ id: reviews.id });
+  return rows.length > 0;
 }
 
 // Puts the family's gift photo in the site gallery, or takes it out. Adding

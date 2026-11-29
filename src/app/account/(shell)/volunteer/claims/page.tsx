@@ -4,23 +4,38 @@ import { redirect } from "next/navigation";
 
 import { ctaVariants } from "@/components/ui/ctaStyles";
 import { ListPager } from "@/components/ui/ListPager";
+import { CampaignReviewCard } from "@/components/volunteer/CampaignReviewCard";
+import { CampaignReviewModal } from "@/components/volunteer/CampaignReviewModal";
 import { ClaimDialogModal } from "@/components/volunteer/ClaimDialogModal";
 import { ClaimsTable } from "@/components/volunteer/ClaimsTable";
 import { ClaimTabs } from "@/components/volunteer/ClaimTabs";
+import { FamilyReviewModal } from "@/components/volunteer/FamilyReviewModal";
 import { getActiveCampaignForIntake } from "@/features/campaigns/queries";
 import { getApplicationForFileAccess } from "@/features/applications/queries";
 import { canToggleProcessed } from "@/features/claims/authz";
 import {
   claimsHref,
+  claimsReviewHref,
+  isClaimsReviewDialog,
   parseClaimDialog,
   parseClaimsQuery,
+  parseFamilyReviewDialog,
   type ClaimDialog,
 } from "@/features/claims/claimTabs";
 import { countMyClaims, listMyClaims } from "@/features/claims/queries";
+import {
+  canLeaveCampaignReview,
+  canLeaveFamilyReview,
+} from "@/features/reviews/authz";
+import {
+  hasReviewedCampaign,
+  hasReviewedFamily,
+} from "@/features/reviews/queries";
 import { isUser } from "@/lib/actor";
 import { signedOutRedirect } from "@/lib/auth/returnPath";
 import { getSessionActor } from "@/lib/auth/session";
 import { pageCount as countPages } from "@/lib/pageSize";
+import { isUuid } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -80,12 +95,37 @@ export default async function MyClaimsPage({
   const dialog = requested ? await loadDialog(actor, requested) : null;
   const view = { ...query, page };
 
+  // The review of the campaign as a whole: offered to someone who holds a
+  // child and has not left it yet. The card and its dialog follow the same
+  // answer, so a stale or hand-edited url opens nothing.
+  const reviewOffered =
+    campaign !== null &&
+    canLeaveCampaignReview(actor, {
+      holdsClaim: holdsAny,
+      alreadyReviewed: holdsAny
+        ? await hasReviewedCampaign(actor.id, campaign.id)
+        : false,
+    });
+  // The review of one child's family, asked for from that child's row.
+  const familyReviewId =
+    dialog === null ? parseFamilyReviewDialog(params) : null;
+  const familyReview = familyReviewId
+    ? await loadFamilyReview(actor, familyReviewId)
+    : null;
+
+  const reviewOpen =
+    reviewOffered &&
+    dialog === null &&
+    familyReview === null &&
+    isClaimsReviewDialog(params);
+  const dialogOpen = dialog !== null || familyReview !== null || reviewOpen;
+
   return (
     <>
       {/* inert while a dialog is up: Tab must not walk into the list under
           it. The header and sidebar are outside this page — InertOutside, in
           the dialog, covers those. */}
-      <div className="pt-10 pb-10 lg:pt-11" inert={dialog !== null}>
+      <div className="pt-10 pb-10 lg:pt-11" inert={dialogOpen}>
         <div className="flex flex-col gap-2">
           <h1 className="text-xl leading-5 font-semibold tracking-[-0.03em]">
             {t("title")}
@@ -94,6 +134,10 @@ export default async function MyClaimsPage({
             {t("intro")}
           </p>
         </div>
+
+        {reviewOffered ? (
+          <CampaignReviewCard href={claimsReviewHref(view)} />
+        ) : null}
 
         {/* No tabs for someone who holds nobody — there is nothing to filter,
           and the design draws the empty cabinet without them. They DO stay up
@@ -138,6 +182,14 @@ export default async function MyClaimsPage({
           view={view}
         />
       ) : null}
+      {familyReview ? (
+        <FamilyReviewModal
+          applicationId={familyReview.applicationId}
+          childName={familyReview.childName ?? t("noName")}
+          view={view}
+        />
+      ) : null}
+      {reviewOpen ? <CampaignReviewModal view={view} /> : null}
     </>
   );
 }
@@ -161,6 +213,35 @@ async function loadDialog(
   return {
     dialog: requested.dialog,
     applicationId: requested.id,
+    childName: context.application.childName,
+  };
+}
+
+// The family review opens only for the volunteer who holds this child now, in
+// the running campaign, and has not reviewed the family yet — the same rule the
+// action applies. Anything else opens nothing.
+async function loadFamilyReview(
+  actor: Parameters<typeof canLeaveFamilyReview>[0] & { id: string },
+  applicationId: string,
+) {
+  const context = isUuid(applicationId)
+    ? await getApplicationForFileAccess(applicationId)
+    : null;
+  if (
+    !context ||
+    !canLeaveFamilyReview(actor, context.claim, {
+      campaignActive: context.campaignActive,
+      alreadyReviewed: await hasReviewedFamily(
+        actor.id,
+        context.application.parentId,
+        context.application.campaignId,
+      ),
+    })
+  ) {
+    return null;
+  }
+  return {
+    applicationId,
     childName: context.application.childName,
   };
 }
