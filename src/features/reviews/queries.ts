@@ -123,10 +123,6 @@ export async function getApplicationReview(
 // public and appears on the landing page, so an admin decides before anyone
 // sees it.
 //
-// Writes the application BOTH ways — the entity pair with its campaign, which
-// everything reads, and application_id, kept until the column is dropped so a
-// rollback to the previous release still finds its reviews.
-//
 // Null when this author has already reviewed it: the unique index
 // (reviews_entity_author_idx) refuses the second row, which is what stops two
 // submits racing past hasReviewed.
@@ -137,13 +133,10 @@ export async function createReview(values: {
   rating: number;
   body: string | null;
 }): Promise<string | null> {
+  const { applicationId, ...review } = values;
   const [row] = await getDb()
     .insert(reviews)
-    .values({
-      ...values,
-      entityType: "application",
-      entityId: values.applicationId,
-    })
+    .values({ ...review, entityType: "application", entityId: applicationId })
     .onConflictDoNothing()
     .returning({ id: reviews.id });
   return row?.id ?? null;
