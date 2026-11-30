@@ -12,9 +12,11 @@ import { ReviewStars } from "./ReviewStars";
 // only when the family consented — their photo with the gift. Without a photo
 // the card takes the whole row, as the design's 186:160 does.
 //
-// `photoSide` alternates down the list, the way the design zig-zags. The text
-// stays FIRST in the markup either way and the photo moves with `order`, so a
-// screen reader always meets the words before the picture.
+// `photoSide` alternates down the list from lg, the way the design zig-zags.
+// On a phone the text always comes first and the photo under it, as the
+// volunteer's children list does (Vital, 2026-11-30). The text stays FIRST in
+// the markup either way and the photo moves with `lg:order-first`, so a screen
+// reader always meets the words before the picture.
 export function ReviewCard({
   review,
   photoSide,
@@ -86,7 +88,7 @@ export function ReviewCard({
         <div
           className={cn(
             "relative aspect-[3/4] overflow-hidden rounded-[20px] lg:aspect-auto lg:min-h-[574px] lg:rounded-3xl",
-            photoSide === "start" && "order-first",
+            photoSide === "start" && "lg:order-first",
           )}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- served by the consent-gated review photo route, not an optimizable static asset */}
