@@ -14,11 +14,7 @@ import {
   isDefaultAuditQuery,
   type AuditQuery,
 } from "@/features/audit/listQuery";
-
-// Mirrors isUuid, so the browser refuses a malformed id instead of the server
-// silently dropping it.
-const UUID_PATTERN =
-  "\\s*[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\s*";
+import { UUID_INPUT_PATTERN } from "@/lib/uuid";
 
 // Mirrors the parser's IP_TEXT, so the browser refuses what could never match.
 const IP_PATTERN = "\\s*[0-9a-fA-F.:]{1,45}\\s*";
@@ -143,7 +139,7 @@ export async function AuditFilterForm({
           id="target"
           name="target"
           defaultValue={query.targetId ?? ""}
-          pattern={UUID_PATTERN}
+          pattern={UUID_INPUT_PATTERN}
           autoComplete="off"
           spellCheck={false}
           className={`${field} w-full min-w-0 px-3 font-mono sm:w-[calc(36ch+1.5rem+2px)]`}
@@ -208,7 +204,7 @@ export async function AuditFilterForm({
             id="actor"
             name="actor"
             defaultValue={query.actorId ?? ""}
-            pattern={UUID_PATTERN}
+            pattern={UUID_INPUT_PATTERN}
             autoComplete="off"
             spellCheck={false}
             className={`${field} w-full max-w-full min-w-0 px-3 font-mono sm:w-[calc(36ch+1.5rem+2px)]`}

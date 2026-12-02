@@ -6,7 +6,9 @@ import {
   eq,
   exists,
   inArray,
+  isNull,
   ne,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -17,6 +19,7 @@ import {
   applicationFiles,
   applications,
   campaigns,
+  claims,
   reviews,
   users,
 } from "@/db/schema";
@@ -414,7 +417,40 @@ export async function createFamilyReview(values: {
   return row?.id ?? null;
 }
 
-function moderationWhere({ status, gallery, kind }: ReviewListFilter) {
+// The reviews ABOUT one person (?about=): a Чарівник's review of their family
+// (the entity is the parent's user), or a family's review of an application
+// this person holds as the Чарівник. The ACTIVE claim only — a released one
+// passed the child to someone else, and the family's review is about them.
+// Correlated on the outer `reviews` row.
+function aboutUserWhere(userId: string) {
+  return or(
+    and(eq(reviews.entityType, "user"), eq(reviews.entityId, userId)),
+    and(
+      ABOUT_APPLICATION,
+      exists(
+        getDb()
+          .select({ id: claims.id })
+          .from(claims)
+          .where(
+            and(
+              eq(claims.applicationId, reviews.entityId),
+              eq(claims.volunteerId, userId),
+              isNull(claims.releasedAt),
+            ),
+          ),
+      ),
+    ),
+  );
+}
+
+function moderationWhere({
+  status,
+  gallery,
+  kind,
+  campaignId,
+  authorId,
+  aboutId,
+}: ReviewListFilter) {
   return and(
     kind === "all" ? undefined : eq(reviews.entityType, kind),
     status === "all"
@@ -425,6 +461,9 @@ function moderationWhere({ status, gallery, kind }: ReviewListFilter) {
       : gallery === "eligible"
         ? and(eq(reviews.inGallery, false), galleryEligibleWhere())
         : undefined,
+    campaignId ? eq(reviews.campaignId, campaignId) : undefined,
+    authorId ? eq(reviews.userId, authorId) : undefined,
+    aboutId ? aboutUserWhere(aboutId) : undefined,
   );
 }
 
@@ -443,16 +482,33 @@ export async function countReviewsForModeration(
 // The moderation queue: newest first, one page at a time, with enough context
 // to judge — including the family's photo with the gift, the proof the review
 // is about.
-export async function listReviewsForModeration(
+export function listReviewsForModeration(
   filter: ReviewListFilter = ALL_REVIEWS,
-  { limit, offset }: { limit: number; offset: number } = {
+  page: { limit: number; offset: number } = {
     limit: REVIEWS_PAGE_SIZE,
     offset: 0,
   },
 ) {
+  return moderationRows(filter, page);
+}
+
+// Every review under the filter, in the list's order — the export's rows. The
+// route insists on one campaign before it calls this.
+export function listReviewsForExport(filter: ReviewListFilter) {
+  return moderationRows(filter, null);
+}
+
+export type ModerationReview = Awaited<
+  ReturnType<typeof listReviewsForModeration>
+>[number];
+
+async function moderationRows(
+  filter: ReviewListFilter,
+  page: { limit: number; offset: number } | null,
+) {
   // The family a Чарівник's review is about: the parent's user row.
   const family = alias(users, "family");
-  const rows = await getDb()
+  const query = getDb()
     .select({
       id: reviews.id,
       rating: reviews.rating,
@@ -485,8 +541,10 @@ export async function listReviewsForModeration(
     .where(moderationWhere(filter))
     // id breaks ties, so a review can't appear on two pages or on none.
     .orderBy(desc(reviews.createdAt), desc(reviews.id))
-    .limit(limit)
-    .offset(offset);
+    .$dynamic();
+  const rows = await (page
+    ? query.limit(page.limit).offset(page.offset)
+    : query);
 
   const photos = await latestConfirmationPhotos(
     rows.flatMap((row) => row.applicationId ?? []),

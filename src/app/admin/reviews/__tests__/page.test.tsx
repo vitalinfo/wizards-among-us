@@ -24,20 +24,33 @@ const data = vi.hoisted(() => ({
   rows: [] as ReviewRow[],
   // The filter's total; null means "just the rows on this page".
   total: null as number | null,
-  filter: undefined as
-    { status: string; gallery: string; kind: string } | undefined,
+  filter: undefined as Record<string, unknown> | undefined,
   slice: undefined as { limit: number; offset: number } | undefined,
 }));
 vi.mock("@/features/reviews/queries", () => ({
   countReviewsForModeration: async () => data.total ?? data.rows.length,
   listReviewsForModeration: async (
-    filter: { status: string; gallery: string; kind: string },
+    filter: Record<string, unknown>,
     slice: { limit: number; offset: number },
   ) => {
     data.filter = filter;
     data.slice = slice;
     return data.rows;
   },
+}));
+const CAMPAIGN_ID = "3c2b1a09-8f7e-4d6c-9b5a-493827160514";
+vi.mock("@/features/campaigns/adminQueries", () => ({
+  listCampaigns: async () => [
+    { id: CAMPAIGN_ID, title: "Святий Миколай 2026", status: "active" },
+  ],
+}));
+// The person a ?author= / ?about= names, so the page can say whose list it is.
+vi.mock("@/features/users/adminQueries", () => ({
+  getUserForAdmin: async (id: string) => ({
+    id,
+    firstName: "Олена",
+    lastName: "Коваль",
+  }),
 }));
 // The turn buttons refresh the page after a turn; the redirect stays real.
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -113,18 +126,32 @@ async function renderPage(
     page,
     gallery,
     kind,
+    campaign,
+    author,
+    about,
     total = null,
   }: {
     page?: string;
     gallery?: string;
     kind?: string;
+    campaign?: string;
+    author?: string;
+    about?: string;
     total?: number | null;
   } = {},
 ) {
   data.rows = rows;
   data.total = total;
   const ui = await AdminReviewsPage({
-    searchParams: Promise.resolve({ status, gallery, kind, page }),
+    searchParams: Promise.resolve({
+      status,
+      gallery,
+      kind,
+      campaign,
+      author,
+      about,
+      page,
+    }),
   });
   // The photo's lightbox is a client component inside the server tree.
   return render(
@@ -185,6 +212,9 @@ describe("AdminReviewsPage", () => {
       status: "published",
       gallery: "eligible",
       kind: "all",
+      campaignId: null,
+      authorId: null,
+      aboutId: null,
     });
     expect(screen.getByLabelText(t.filter.gallery.label)).toHaveValue(
       "eligible",
@@ -494,5 +524,64 @@ describe("AdminReviewsPage", () => {
         screen.getByRole("button", { name: t.removeFromGalleryCta }),
       ).toBeInTheDocument();
     });
+  });
+
+  it("narrows the list to one campaign, and offers its export", async () => {
+    await renderPage([review({})], undefined, {
+      campaign: CAMPAIGN_ID,
+      kind: "application",
+    });
+
+    expect(data.filter?.campaignId).toBe(CAMPAIGN_ID);
+    expect(screen.getByLabelText(t.filter.campaign)).toHaveValue(CAMPAIGN_ID);
+    // The applied filter, every page of it.
+    expect(screen.getByRole("link", { name: t.export.cta })).toHaveAttribute(
+      "href",
+      `/admin/reviews/export?kind=application&campaign=${CAMPAIGN_ID}`,
+    );
+  });
+
+  // The route refuses «Усі кампанії», so the page offers no link to it.
+  it("offers no export across every campaign", async () => {
+    await renderPage([review({})]);
+
+    expect(screen.queryByRole("link", { name: t.export.cta })).toBeNull();
+  });
+
+  it("reads a campaign it does not know as every campaign", async () => {
+    await renderPage([review({})], undefined, {
+      campaign: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
+    });
+
+    expect(data.filter?.campaignId).toBeNull();
+    expect(screen.getByLabelText(t.filter.campaign)).toHaveValue("all");
+  });
+
+  // The person filters arrive from /admin/users/[id] as a bare id, so the page
+  // names whose list it is.
+  it("narrows the list to the reviews one person wrote, and says so", async () => {
+    const { container } = await renderPage([review({})], undefined, {
+      author: USER_ID,
+    });
+
+    expect(data.filter?.authorId).toBe(USER_ID);
+    expect(
+      screen.getByText(t.filter.byAuthor.replace("{name}", "Олена Коваль")),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(t.filter.authorId)).toHaveValue(USER_ID);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("narrows the list to the reviews about one person, and says so", async () => {
+    await renderPage([review({})], undefined, { about: FAMILY_ID });
+
+    expect(data.filter?.aboutId).toBe(FAMILY_ID);
+    expect(
+      screen.getByText(t.filter.aboutUser.replace("{name}", "Олена Коваль")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t.filter.reset })).toHaveAttribute(
+      "href",
+      "/admin/reviews",
+    );
   });
 });
