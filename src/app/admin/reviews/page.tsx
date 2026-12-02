@@ -15,11 +15,13 @@ import {
   reviewsHref,
   reviewsPageCount,
 } from "@/features/reviews/listFilter";
+import { listCampaigns } from "@/features/campaigns/adminQueries";
 import { isGalleryEligible } from "@/features/reviews/mappers";
 import {
   countReviewsForModeration,
   listReviewsForModeration,
 } from "@/features/reviews/queries";
+import { getUserForAdmin } from "@/features/users/adminQueries";
 import { getSessionActor } from "@/lib/auth/session";
 import { isAdmin } from "@/lib/authz";
 
@@ -37,6 +39,9 @@ export default async function AdminReviewsPage({
     status?: string;
     gallery?: string;
     kind?: string;
+    campaign?: string;
+    author?: string;
+    about?: string;
     page?: string;
   }>;
 }) {
@@ -46,7 +51,13 @@ export default async function AdminReviewsPage({
   }
 
   const params = await searchParams;
-  const filter = parseReviewListFilter(params);
+  const campaigns = await listCampaigns();
+  const parsed = parseReviewListFilter(params);
+  // A campaign we don't know — deleted, a mangled link — reads as every
+  // campaign, like any other unrecognised filter value.
+  const filter = campaigns.some((c) => c.id === parsed.campaignId)
+    ? parsed
+    : { ...parsed, campaignId: null };
 
   // Count before fetching: a stale ?page= (or publishing the last review on a
   // filtered page) would otherwise render an empty list that reads as "there
@@ -56,11 +67,20 @@ export default async function AdminReviewsPage({
   const page = Math.min(parseReviewsPage(params.page), pageCount);
   const offset = (page - 1) * REVIEWS_PAGE_SIZE;
 
-  const [t, format, rows] = await Promise.all([
+  const [t, tUsers, format, rows, author, about] = await Promise.all([
     getTranslations("admin.reviews"),
+    getTranslations("admin.users"),
     getFormatter(),
     listReviewsForModeration(filter, { limit: REVIEWS_PAGE_SIZE, offset }),
+    filter.authorId ? getUserForAdmin(filter.authorId) : null,
+    filter.aboutId ? getUserForAdmin(filter.aboutId) : null,
   ]);
+  const nameOf = (user: {
+    firstName: string | null;
+    lastName: string | null;
+  }) =>
+    [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+    tUsers("unnamed");
 
   return (
     <>
@@ -71,7 +91,21 @@ export default async function AdminReviewsPage({
           <p className="text-muted-foreground mt-1 text-sm">{t("intro")}</p>
         </div>
 
-        <ReviewFilterForm filter={filter} />
+        <ReviewFilterForm filter={filter} campaigns={campaigns} />
+
+        {/* The person filters have no control of their own — they arrive
+            from /admin/users/[id] — so they are spelled out here, or the list
+            would be narrowed with nothing on screen saying why. */}
+        {author ? (
+          <p className="text-sm">
+            {t("filter.byAuthor", { name: nameOf(author) })}
+          </p>
+        ) : null}
+        {about ? (
+          <p className="text-sm">
+            {t("filter.aboutUser", { name: nameOf(about) })}
+          </p>
+        ) : null}
 
         {rows.length === 0 ? (
           <p className="text-muted-foreground">

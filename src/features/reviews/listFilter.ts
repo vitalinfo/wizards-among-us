@@ -1,7 +1,8 @@
+import { isUuid } from "@/lib/uuid";
+
 // The moderation list's filters, carried in the url (?status=, ?gallery=,
-// ?kind=), so
-// a filtered list is a shareable link and the filter form needs no client
-// JavaScript.
+// ?kind=, ?campaign=, ?author=, ?about=), so a filtered list is a shareable
+// link and the filter form needs no client JavaScript.
 //
 // Status: whether a review is on the public «Відгуки» page.
 export const REVIEW_STATUS_FILTERS = ["all", "published", "hidden"] as const;
@@ -29,12 +30,22 @@ export type ReviewListFilter = {
   status: ReviewStatusFilter;
   gallery: ReviewGalleryFilter;
   kind: ReviewKindFilter;
+  // One campaign's reviews, or null for every campaign. The export needs one.
+  campaignId: string | null;
+  // One person, from the links on /admin/users/[id]: the reviews they WROTE…
+  authorId: string | null;
+  // …and the reviews ABOUT them — a Чарівник's review of their family, and a
+  // family's review of a child they hold (see aboutUserWhere).
+  aboutId: string | null;
 };
 
 export const ALL_REVIEWS: ReviewListFilter = {
   status: "all",
   gallery: "all",
   kind: "all",
+  campaignId: null,
+  authorId: null,
+  aboutId: null,
 };
 
 // Anything unrecognised — a typo, a stale link — reads as «all» rather than
@@ -51,6 +62,14 @@ export function parseReviewKindFilter(value: unknown): ReviewKindFilter {
   return REVIEW_KIND_FILTERS.find((kind) => kind === value) ?? "all";
 }
 
+// An id from the url, or null. Checked here because Postgres answers a
+// malformed uuid with an error, not an empty list.
+// Trimmed: the person fields are typed or pasted into the form.
+function parseId(value: unknown): string | null {
+  const id = typeof value === "string" ? value.trim() : "";
+  return isUuid(id) ? id : null;
+}
+
 // Takes `unknown` because it also re-parses what the actions get bound from
 // the client.
 export function parseReviewListFilter(value: unknown): ReviewListFilter {
@@ -62,12 +81,20 @@ export function parseReviewListFilter(value: unknown): ReviewListFilter {
     status: parseReviewStatusFilter(raw.status),
     gallery: parseReviewGalleryFilter(raw.gallery),
     kind: parseReviewKindFilter(raw.kind),
+    campaignId: parseId(raw.campaign),
+    authorId: parseId(raw.author),
+    aboutId: parseId(raw.about),
   };
 }
 
 export function isNarrowed(filter: ReviewListFilter): boolean {
   return (
-    filter.status !== "all" || filter.gallery !== "all" || filter.kind !== "all"
+    filter.status !== "all" ||
+    filter.gallery !== "all" ||
+    filter.kind !== "all" ||
+    filter.campaignId !== null ||
+    filter.authorId !== null ||
+    filter.aboutId !== null
   );
 }
 
@@ -95,6 +122,17 @@ export function reviewsPageCount(total: number): number {
 // Omits what is default, so the plain url stays clean and older links keep
 // working.
 export function reviewsHref(filter: ReviewListFilter, page = 1): string {
+  const search = reviewsSearch(filter, page);
+  return search === "" ? "/admin/reviews" : `/admin/reviews?${search}`;
+}
+
+// The same query string for the export route, so the file is the list on
+// screen (every page of it).
+export function reviewsExportHref(filter: ReviewListFilter): string {
+  return `/admin/reviews/export?${reviewsSearch(filter, 1)}`;
+}
+
+function reviewsSearch(filter: ReviewListFilter, page: number): string {
   const params = new URLSearchParams();
   if (filter.status !== "all") {
     params.set("status", filter.status);
@@ -105,9 +143,27 @@ export function reviewsHref(filter: ReviewListFilter, page = 1): string {
   if (filter.kind !== "all") {
     params.set("kind", filter.kind);
   }
+  if (filter.campaignId) {
+    params.set("campaign", filter.campaignId);
+  }
+  if (filter.authorId) {
+    params.set("author", filter.authorId);
+  }
+  if (filter.aboutId) {
+    params.set("about", filter.aboutId);
+  }
   if (page > 1) {
     params.set("page", String(page));
   }
-  const search = params.toString();
-  return search === "" ? "/admin/reviews" : `/admin/reviews?${search}`;
+  return params.toString();
+}
+
+// The two links on a person's admin page: everything they wrote, and
+// everything written about them — every kind, every campaign.
+export function userReviewsHref(scope: "author" | "about", userId: string) {
+  return reviewsHref({
+    ...ALL_REVIEWS,
+    authorId: scope === "author" ? userId : null,
+    aboutId: scope === "about" ? userId : null,
+  });
 }

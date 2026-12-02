@@ -129,6 +129,20 @@ describe("the admin user page", () => {
     );
   });
 
+  it("links to the reviews this person wrote, and the ones about them", async () => {
+    data.user = user({});
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: t.reviewsBy })).toHaveAttribute(
+      "href",
+      `/admin/reviews?author=${USER_ID}`,
+    );
+    expect(screen.getByRole("link", { name: t.reviewsAbout })).toHaveAttribute(
+      "href",
+      `/admin/reviews?about=${USER_ID}`,
+    );
+  });
+
   // A link to an empty list is a tab stop that leads nowhere.
   it("leaves a zero count as plain text", async () => {
     data.user = user({ applicationCount: 0, claimCount: 0 });

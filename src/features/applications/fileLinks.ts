@@ -3,15 +3,18 @@ import { SignJWT, jwtVerify } from "jose";
 import { isUuid } from "@/lib/uuid";
 
 // A photo link that opens WITHOUT a session — for the queue export, whose
-// readers are coordinators with no account (Vital, Nov 2026). The spreadsheet
+// readers are coordinators with no account (Vital, Nov 2026), and for the
+// reviews export, whose rows carry the family's photo with the gift (Vital,
+// Dec 2026). The spreadsheet
 // already carries the family's town, delivery information and contact, so the
 // link gives its holder no one they could not already reach; it gives them the
 // two photos as well.
 //
 // A bearer link can be forwarded, so it is narrowed every way it can be:
 // - one token per FILE, for 30 days;
-// - only the two photos. Never the ВПО certificate: the kind is checked here on
-//   the way in, not only trusted from the code that signs;
+// - only the photos: the letter, the child with the letter, and the family's
+//   confirmation photo with the gift. Never the ВПО certificate: the kind is
+//   checked here on the way in, not only trusted from the code that signs;
 // - its own secret. Rotating FILE_LINK_SECRET kills every outstanding link
 //   without signing anyone out — the only revocation a JWT has;
 // - re-checked on every read (fileLinkQueries.ts) and audit-logged against the
@@ -20,6 +23,7 @@ import { isUuid } from "@/lib/uuid";
 export const FILE_LINK_KINDS = [
   "letter_photo",
   "child_with_letter_photo",
+  "confirmation",
 ] as const;
 
 export type FileLinkKind = (typeof FILE_LINK_KINDS)[number];

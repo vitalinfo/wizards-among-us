@@ -8,9 +8,14 @@ import {
   parseReviewListFilter,
   parseReviewsPage,
   parseReviewStatusFilter,
+  reviewsExportHref,
   reviewsHref,
   reviewsPageCount,
+  userReviewsHref,
 } from "../listFilter";
+
+const CAMPAIGN_ID = "3c2b1a09-8f7e-4d6c-9b5a-493827160514";
+const PERSON_ID = "d75c6aa0-d3c3-468b-bffa-6ca82a25a1da";
 
 describe("parseReviewStatusFilter", () => {
   it("accepts each status", () => {
@@ -65,7 +70,45 @@ describe("parseReviewListFilter", () => {
         gallery: "eligible",
         kind: "campaign",
       }),
-    ).toEqual({ status: "hidden", gallery: "eligible", kind: "campaign" });
+    ).toEqual({
+      ...ALL_REVIEWS,
+      status: "hidden",
+      gallery: "eligible",
+      kind: "campaign",
+    });
+  });
+
+  it("reads the campaign and the two person filters as ids", () => {
+    expect(
+      parseReviewListFilter({
+        campaign: CAMPAIGN_ID,
+        author: PERSON_ID,
+        about: PERSON_ID,
+      }),
+    ).toEqual({
+      ...ALL_REVIEWS,
+      campaignId: CAMPAIGN_ID,
+      authorId: PERSON_ID,
+      aboutId: PERSON_ID,
+    });
+  });
+
+  // Pasted into the form, often with a space either side.
+  it("trims a pasted id", () => {
+    expect(parseReviewListFilter({ author: ` ${PERSON_ID}\n` }).authorId).toBe(
+      PERSON_ID,
+    );
+  });
+
+  // Postgres answers a malformed uuid with an error, not an empty list.
+  it("drops anything that is not an id", () => {
+    expect(
+      parseReviewListFilter({
+        campaign: "all",
+        author: "1 or 1=1",
+        about: [PERSON_ID],
+      }),
+    ).toEqual(ALL_REVIEWS);
   });
 
   // The actions re-parse what the client bound, so anything at all may arrive.
@@ -89,6 +132,9 @@ describe("isNarrowed", () => {
     expect(isNarrowed({ ...ALL_REVIEWS, status: "all", gallery: "in" })).toBe(
       true,
     );
+    expect(isNarrowed({ ...ALL_REVIEWS, campaignId: CAMPAIGN_ID })).toBe(true);
+    expect(isNarrowed({ ...ALL_REVIEWS, authorId: PERSON_ID })).toBe(true);
+    expect(isNarrowed({ ...ALL_REVIEWS, aboutId: PERSON_ID })).toBe(true);
   });
 });
 
@@ -128,6 +174,33 @@ describe("reviewsHref", () => {
         }),
       ),
     ).toBe("/admin/reviews");
+  });
+});
+
+describe("reviewsExportHref", () => {
+  // The list on screen, every page of it: the page number never rides along.
+  it("carries the applied filter to the export route", () => {
+    expect(
+      reviewsExportHref({
+        ...ALL_REVIEWS,
+        status: "published",
+        campaignId: CAMPAIGN_ID,
+        aboutId: PERSON_ID,
+      }),
+    ).toBe(
+      `/admin/reviews/export?status=published&campaign=${CAMPAIGN_ID}&about=${PERSON_ID}`,
+    );
+  });
+});
+
+describe("userReviewsHref", () => {
+  it("links to the reviews a person wrote, and the ones about them", () => {
+    expect(userReviewsHref("author", PERSON_ID)).toBe(
+      `/admin/reviews?author=${PERSON_ID}`,
+    );
+    expect(userReviewsHref("about", PERSON_ID)).toBe(
+      `/admin/reviews?about=${PERSON_ID}`,
+    );
   });
 });
 

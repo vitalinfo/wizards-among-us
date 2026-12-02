@@ -11,6 +11,7 @@ import { UserRolesForm } from "@/components/admin/UserRolesForm";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { userApplicationsHref } from "@/features/applications/moderationFilter";
 import { auditUserLogHref } from "@/features/audit/listQuery";
+import { userReviewsHref } from "@/features/reviews/listFilter";
 import { getUserForAdmin } from "@/features/users/adminQueries";
 import { resolveUserContact } from "@/features/users/contact";
 import {
@@ -147,13 +148,29 @@ export default async function AdminUserPage({
           ))}
         </dl>
 
-        {/* Everything this person did, as the audit trail recorded it. */}
-        <Link
-          href={auditUserLogHref(user.id)}
-          className="text-primary self-start text-sm font-semibold underline underline-offset-4"
-        >
-          {t("log")}
-        </Link>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {/* Everything this person did, as the audit trail recorded it. */}
+          <Link
+            href={auditUserLogHref(user.id)}
+            className="text-primary text-sm font-semibold underline underline-offset-4"
+          >
+            {t("log")}
+          </Link>
+          {/* The reviews they wrote, and the ones written about them — about
+              their family, or about a child they hold. */}
+          <Link
+            href={userReviewsHref("author", user.id)}
+            className="text-primary text-sm font-semibold underline underline-offset-4"
+          >
+            {t("reviewsBy")}
+          </Link>
+          <Link
+            href={userReviewsHref("about", user.id)}
+            className="text-primary text-sm font-semibold underline underline-offset-4"
+          >
+            {t("reviewsAbout")}
+          </Link>
+        </div>
 
         <UserRolesForm
           userId={user.id}
