@@ -64,4 +64,31 @@ describe("recordAuditLog", () => {
     expect(written.rows).toHaveLength(1);
     expect(written.rows[0]).toMatchObject({ ip: null });
   });
+
+  // A deleted application has no row to read its campaign from, so the
+  // caller that deleted it passes it.
+  it("takes the campaign it is given", async () => {
+    await recordAuditLog({
+      actor: admin,
+      action: "application.draft_deleted_by_admin",
+      targetType: "application",
+      targetId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+      campaignId: "c0000000-0000-4000-8000-000000000001",
+    });
+
+    expect(written.rows[0]).toMatchObject({
+      campaignId: "c0000000-0000-4000-8000-000000000001",
+    });
+  });
+
+  it("gives a row about anything but an application no campaign", async () => {
+    await recordAuditLog({
+      actor: admin,
+      action: "faq.updated",
+      targetType: "faq",
+      targetId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+    });
+
+    expect(written.rows[0]).toMatchObject({ campaignId: null });
+  });
 });

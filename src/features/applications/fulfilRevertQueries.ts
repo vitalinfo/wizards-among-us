@@ -9,6 +9,7 @@ import {
   claims,
   reviews,
 } from "@/db/schema";
+import { applicationCampaignId } from "@/features/audit/campaign";
 import type { AdminActor } from "@/lib/actor";
 
 import {
@@ -197,12 +198,14 @@ export async function revertFulfilment(
         action: "application.fulfil_reverted",
         targetType: "application",
         targetId: applicationId,
+        campaignId: applicationCampaignId(applicationId),
       },
       ...removedFiles.map(() => ({
         ...by,
         action: "application.file_deleted:confirmation",
         targetType: "application",
         targetId: applicationId,
+        campaignId: applicationCampaignId(applicationId),
       })),
       ...removedReviews.map((review) => ({
         ...by,

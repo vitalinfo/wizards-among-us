@@ -56,6 +56,13 @@ describe("auditActionLabel", () => {
     );
   });
 
+  // Written only by `pnpm applications:purge`.
+  it("names the campaign purge", () => {
+    expect(auditActionLabel(t, "application.purged_by_admin")).toBe(
+      messages.admin.audit.actions.application.purged_by_admin,
+    );
+  });
+
   // Every bot notice, delivered or failed (`deliverNotice`). The record makes a
   // new Notice a type error here until it has copy.
   it("names every notification, sent and failed", () => {

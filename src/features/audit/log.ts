@@ -5,6 +5,8 @@ import { auditLogs } from "@/db/schema";
 import { clientIp } from "@/features/rateLimit/policy";
 import { isAdmin, type Actor } from "@/lib/actor";
 
+import { applicationCampaignId } from "./campaign";
+
 // Where the request came from. `headers()` throws outside a request scope (a
 // script, a test), and there is no address to record there.
 async function requestIp(): Promise<string | null> {
@@ -25,6 +27,9 @@ export async function recordAuditLog(entry: {
   action: string;
   targetType: string;
   targetId?: string | null;
+  // Only for a row about an application that is already deleted; otherwise
+  // it is read from the application (applicationCampaignId).
+  campaignId?: string;
 }): Promise<void> {
   const { actor, action, targetType, targetId = null } = entry;
   const actorLabel = isAdmin(actor)
@@ -33,15 +38,22 @@ export async function recordAuditLog(entry: {
   const ip = await requestIp();
 
   try {
-    await getDb().insert(auditLogs).values({
-      actorId: actor.id,
-      actorType: actor.kind,
-      actorLabel,
-      action,
-      targetType,
-      targetId,
-      ip,
-    });
+    await getDb()
+      .insert(auditLogs)
+      .values({
+        actorId: actor.id,
+        actorType: actor.kind,
+        actorLabel,
+        action,
+        targetType,
+        targetId,
+        campaignId:
+          entry.campaignId ??
+          (targetType === "application" && targetId
+            ? applicationCampaignId(targetId)
+            : null),
+        ip,
+      });
   } catch (error) {
     // Never let logging break the user's action — but make the failure loud in
     // the server log, because a silently missing audit trail is a real problem.

@@ -645,6 +645,35 @@ pnpm fulfilment:revert <application id>                          # dry run — p
 pnpm fulfilment:revert <application id> --apply --admin <email>  # reverts, logged under that admin
 ```
 
+Every audit row about an application carries its campaign (`audit_logs.campaign_id`), and the
+campaign analytics read that column rather than joining the application — so an application
+purged below keeps its history in the chart. Rows written before the column existed are filled
+by `audit:backfill-campaign`, from the application each points at; a row whose application is
+already gone stays empty and is counted. Until it has run, an older campaign's chart is empty:
+run it right after the deploy that adds the column, and once more a few minutes later for rows
+the previous release wrote while the new one was starting (it only touches empty rows). It needs
+the target's `DATABASE_URL` and `PGSSLMODE`:
+
+```bash
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm audit:backfill-campaign            # dry run — prints the counts
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE)=' | tr -d "'") pnpm audit:backfill-campaign --apply    # fills them
+```
+
+`applications:purge` removes every application of one status, `draft` or `rejected`, in one
+campaign: the rows, their file rows and the objects in the bucket. Each application is its own
+transaction, with campaign and status checked again under the row lock, so one submitted or
+reopened since the dry run stays. Each delete writes an `application.purged_by_admin:<status>`
+audit row under the admin named by `--admin`. An application with an active claim or a review
+about it is refused and listed; a released claim row goes with its application. An object the
+bucket refuses is printed by key, to delete by hand. The dry run shows the campaign's status:
+drafts in the active campaign are parents in the middle of the form. It takes the same
+environment variables as `photos:dedupe`:
+
+```bash
+pnpm applications:purge <campaign id> <draft|rejected>                          # dry run — prints what it would remove
+pnpm applications:purge <campaign id> <draft|rejected> --apply --admin <email>  # deletes, logged under that admin
+```
+
 A parent can file the same child twice in one campaign. `applications:duplicates` lists those,
 grouped by parent: application ids of one parent, in one campaign, whose child names match after
 trimming, lower-casing and folding apostrophes (`'` `’` `ʼ`). Drafts and rejected applications

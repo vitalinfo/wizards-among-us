@@ -184,6 +184,14 @@ export const auditLogs = pgTable(
     action: text("action").notNull(),
     targetType: text("target_type").notNull(),
     targetId: uuid("target_id"),
+    // The campaign an APPLICATION row belongs to, copied from the application
+    // when the row is written. The trail has to answer "what happened in this
+    // campaign" (the analytics replay) after the application itself has been
+    // deleted (`pnpm applications:purge`), and target_id alone cannot — it
+    // points at a row that is gone. Null for rows about anything else, and for
+    // rows whose application was deleted before this column existed. No FK,
+    // like actor_id and target_id.
+    campaignId: uuid("campaign_id"),
     // The client address the request came from (clientIp). Null for rows
     // written before it was recorded, and outside a request.
     ip: text("ip"),
@@ -202,6 +210,8 @@ export const auditLogs = pgTable(
     // default plan (seq scan + sort on every page load) degrades with use
     // rather than staying flat.
     index("audit_logs_created_at_idx").on(desc(t.createdAt), desc(t.id)),
+    // The analytics replay: one campaign's rows, oldest first.
+    index("audit_logs_campaign_idx").on(t.campaignId, t.createdAt),
   ],
 );
 

@@ -1,4 +1,3 @@
-import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { loadEnvConfig } from "@next/env";
 import { eq } from "drizzle-orm";
 
@@ -9,8 +8,9 @@ import {
   revertFulfilment,
   type FulfilRevertPlan,
 } from "@/features/applications/fulfilRevertQueries";
-import { getStorage, storageBucket } from "@/lib/storage/client";
 import { isUuid } from "@/lib/uuid";
+
+import { deleteObjectsOrReport } from "./lib/deleteObjects";
 
 // Undoes a parent's mistaken «отримали»: the application goes back to the
 // volunteer who holds it, as `claimed` (or `processed`, if the volunteer had
@@ -90,41 +90,10 @@ async function main() {
   console.log(
     `\nReverted to ${plan.restoreTo}: ${storageKeys.length} confirmation files and ${plan.reviews.length} reviews removed, logged as ${admin.email}.`,
   );
-  await deleteObjects(storageKeys);
-}
-
-// The objects, after the commit. Not deleteStoredObjects: that one logs a
-// failure by count and carries on, which is right inside a request but here
-// would leave the person running this believing the photo is gone. The rows
-// are already committed, so a failure only needs the object deleted by hand —
-// and for that, the key.
-async function deleteObjects(keys: string[]) {
-  if (keys.length === 0) {
-    return;
+  const removed = await deleteObjectsOrReport(storageKeys);
+  if (removed > 0) {
+    console.log(`Removed ${removed} objects from the bucket.`);
   }
-  let failed = keys;
-  try {
-    const result = await getStorage().send(
-      new DeleteObjectsCommand({
-        Bucket: storageBucket(),
-        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-      }),
-    );
-    failed = (result.Errors ?? []).map((error) => error.Key ?? "(no key)");
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
-  }
-  if (failed.length === 0) {
-    console.log(`Removed ${keys.length} objects from the bucket.`);
-    return;
-  }
-  console.error(
-    `${failed.length} objects were NOT removed from the bucket — delete by hand:`,
-  );
-  for (const key of failed) {
-    console.error(`  ${key}`);
-  }
-  process.exitCode = 1;
 }
 
 // Ids by their first 8 characters, as the other scripts print them; no review

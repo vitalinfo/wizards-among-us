@@ -26,17 +26,20 @@ export async function listCampaignStateEvents(
 ): Promise<StateEvent[]> {
   const rows = await getDb()
     .select({
-      applicationId: applications.id,
+      // Never null: isNotNull below.
+      applicationId: sql<string>`${auditLogs.targetId}`,
       action: auditLogs.action,
       day: sql<string>`to_char((${auditLogs.createdAt} at time zone ${timeZone})::date, 'YYYY-MM-DD')`,
     })
     .from(auditLogs)
-    .innerJoin(applications, eq(applications.id, auditLogs.targetId))
+    // By the row's own campaign, not through the application: an application
+    // purged from the database (`pnpm applications:purge`) keeps its history.
     .where(
       and(
+        eq(auditLogs.campaignId, campaignId),
         eq(auditLogs.targetType, "application"),
         inArray(auditLogs.action, ACTIONS),
-        eq(applications.campaignId, campaignId),
+        isNotNull(auditLogs.targetId),
       ),
     )
     .orderBy(asc(auditLogs.createdAt), asc(auditLogs.id));
