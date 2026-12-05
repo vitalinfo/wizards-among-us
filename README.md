@@ -666,12 +666,12 @@ reopened since the dry run stays. Each delete writes an `application.purged_by_a
 audit row under the admin named by `--admin`. An application with an active claim or a review
 about it is refused and listed; a released claim row goes with its application. An object the
 bucket refuses is printed by key, to delete by hand. The dry run shows the campaign's status:
-drafts in the active campaign are parents in the middle of the form. It takes the same
-environment variables as `photos:dedupe`:
+drafts in the active campaign are parents in the middle of the form. It needs the target's
+`DATABASE_URL`, `PGSSLMODE` and `S3_*`:
 
 ```bash
-pnpm applications:purge <campaign id> <draft|rejected>                          # dry run — prints what it would remove
-pnpm applications:purge <campaign id> <draft|rejected> --apply --admin <email>  # deletes, logged under that admin
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE|S3_[A-Z_]+)=' | tr -d "'") pnpm applications:purge <campaign id> <draft|rejected>                          # dry run — prints what it would remove
+env $(heroku config -s -a wau | grep -E '^(DATABASE_URL|PGSSLMODE|S3_[A-Z_]+)=' | tr -d "'") pnpm applications:purge <campaign id> <draft|rejected> --apply --admin <email>  # deletes, logged under that admin
 ```
 
 A parent can file the same child twice in one campaign. `applications:duplicates` lists those,
