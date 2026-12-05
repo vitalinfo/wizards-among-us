@@ -124,10 +124,18 @@ export async function listMyApplications(
 // row) and then fails on the FK instead of leaving an object nothing points
 // at; and the delete itself repeats owner + draft, so a draft submitted in
 // another tab a moment ago is not deleted from under its review.
+// `campaignId` is the deleted draft's, for its audit row — read back from the
+// DELETE, because once it returns there is no application left to read it from.
+type DraftDeleteResult = {
+  deleted: boolean;
+  storageKeys: string[];
+  campaignId: string | null;
+};
+
 export async function deleteMyDraft(
   id: string,
   parentId: string,
-): Promise<{ deleted: boolean; storageKeys: string[] }> {
+): Promise<DraftDeleteResult> {
   return deleteDraft(id, eq(applications.parentId, parentId));
 }
 
@@ -136,7 +144,7 @@ export async function deleteMyDraft(
 // meantime wins and their application stays in the queue.
 export async function deleteDraftAsAdmin(
   id: string,
-): Promise<{ deleted: boolean; storageKeys: string[] }> {
+): Promise<DraftDeleteResult> {
   return deleteDraft(id, undefined);
 }
 
@@ -159,16 +167,14 @@ export async function listBlankDrafts(): Promise<
 
 // The same delete again, with the whole blank condition repeated under the row
 // lock: a draft the parent wrote into since it was listed is kept.
-export async function deleteBlankDraft(
-  id: string,
-): Promise<{ deleted: boolean; storageKeys: string[] }> {
+export async function deleteBlankDraft(id: string): Promise<DraftDeleteResult> {
   return deleteDraft(id, blankDraftCondition());
 }
 
 async function deleteDraft(
   id: string,
   scope: SQL | undefined,
-): Promise<{ deleted: boolean; storageKeys: string[] }> {
+): Promise<DraftDeleteResult> {
   return getDb().transaction(async (tx) => {
     const draft = and(
       eq(applications.id, id),
@@ -181,7 +187,7 @@ async function deleteDraft(
       .where(draft)
       .for("update");
     if (!locked) {
-      return { deleted: false, storageKeys: [] };
+      return { deleted: false, storageKeys: [], campaignId: null };
     }
 
     const files = await tx
@@ -191,11 +197,12 @@ async function deleteDraft(
     const removed = await tx
       .delete(applications)
       .where(draft)
-      .returning({ id: applications.id });
+      .returning({ id: applications.id, campaignId: applications.campaignId });
 
     return {
       deleted: removed.length > 0,
       storageKeys: removed.length > 0 ? files.map((f) => f.storageKey) : [],
+      campaignId: removed[0]?.campaignId ?? null,
     };
   });
 }

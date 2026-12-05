@@ -128,7 +128,8 @@ export async function deleteDraftAction(
 ): Promise<void> {
   const admin = await requireAdmin();
 
-  const { deleted, storageKeys } = await deleteDraftAsAdmin(applicationId);
+  const { deleted, storageKeys, campaignId } =
+    await deleteDraftAsAdmin(applicationId);
   await recordAuditLog({
     actor: admin,
     action: deleted
@@ -136,6 +137,7 @@ export async function deleteDraftAction(
       : "application.delete_noop",
     targetType: "application",
     targetId: applicationId,
+    campaignId: campaignId ?? undefined,
   });
   if (!deleted) {
     redirect(`/admin/applications/${applicationId}?deleteError=1`);

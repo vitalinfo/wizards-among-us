@@ -146,12 +146,16 @@ export async function deleteDraftAction(
     redirect(list);
   }
 
-  const { deleted, storageKeys } = await deleteMyDraft(applicationId, actor.id);
+  const { deleted, storageKeys, campaignId } = await deleteMyDraft(
+    applicationId,
+    actor.id,
+  );
   await recordAuditLog({
     actor,
     action: deleted ? "application.draft_deleted" : "application.delete_noop",
     targetType: "application",
     targetId: applicationId,
+    campaignId: campaignId ?? undefined,
   });
   // After the rows are gone, so nothing can serve these objects any more.
   await deleteStoredObjects(storageKeys);

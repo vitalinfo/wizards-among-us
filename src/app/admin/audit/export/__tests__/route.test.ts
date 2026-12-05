@@ -38,6 +38,7 @@ vi.mock("@/features/audit/adminQueries", () => ({
         action: "application.approved",
         targetType: "application",
         targetId: "d75c6aa0-d3c3-468b-bffa-6ca82a25a1da",
+        campaignId: null,
         ip: null,
         createdAt: new Date("2026-11-03T08:33:41Z"),
       },
