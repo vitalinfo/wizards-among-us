@@ -61,10 +61,18 @@ export default async function CampaignAnalyticsPage({
     ]);
 
   // A running campaign runs to today, so the days since the last change show
-  // the state as it still is.
+  // the state as it still is; an archived one to the day it was archived, so
+  // archiving does not cut off the quiet days before it. A change made after
+  // that still extends the chart — buildAnalyticsDays never cuts data short.
+  const through =
+    campaign.status === "active"
+      ? new Date()
+      : campaign.status === "archived"
+        ? campaign.archivedAt
+        : null;
   const days = buildAnalyticsDays(
     events,
-    campaign.status === "active" ? toZonedDateInput(new Date()) : null,
+    through ? toZonedDateInput(through) : null,
   );
   const rows = days.map((day) => {
     // Noon UTC is the same calendar date in Kyiv whatever the season.
