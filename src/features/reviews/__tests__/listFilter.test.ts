@@ -6,6 +6,7 @@ import {
   parseReviewGalleryFilter,
   parseReviewKindFilter,
   parseReviewListFilter,
+  parseReviewRatingFilter,
   parseReviewsPage,
   parseReviewStatusFilter,
   reviewsExportHref,
@@ -62,6 +63,30 @@ describe("parseReviewKindFilter", () => {
   });
 });
 
+describe("parseReviewRatingFilter", () => {
+  it("accepts one to five stars, from the url or from a bound filter", () => {
+    expect(parseReviewRatingFilter("1")).toBe(1);
+    expect(parseReviewRatingFilter("5")).toBe(5);
+    expect(parseReviewRatingFilter(3)).toBe(3);
+  });
+
+  it("reads anything else as any rating", () => {
+    for (const value of [
+      undefined,
+      null,
+      "",
+      "all",
+      "0",
+      "6",
+      "4.5",
+      " 4",
+      ["4"],
+    ]) {
+      expect(parseReviewRatingFilter(value)).toBeNull();
+    }
+  });
+});
+
 describe("parseReviewListFilter", () => {
   it("reads every filter from the search params", () => {
     expect(
@@ -69,12 +94,14 @@ describe("parseReviewListFilter", () => {
         status: "hidden",
         gallery: "eligible",
         kind: "campaign",
+        rating: "2",
       }),
     ).toEqual({
       ...ALL_REVIEWS,
       status: "hidden",
       gallery: "eligible",
       kind: "campaign",
+      rating: 2,
     });
   });
 
@@ -132,6 +159,7 @@ describe("isNarrowed", () => {
     expect(isNarrowed({ ...ALL_REVIEWS, status: "all", gallery: "in" })).toBe(
       true,
     );
+    expect(isNarrowed({ ...ALL_REVIEWS, rating: 1 })).toBe(true);
     expect(isNarrowed({ ...ALL_REVIEWS, campaignId: CAMPAIGN_ID })).toBe(true);
     expect(isNarrowed({ ...ALL_REVIEWS, authorId: PERSON_ID })).toBe(true);
     expect(isNarrowed({ ...ALL_REVIEWS, aboutId: PERSON_ID })).toBe(true);
@@ -152,6 +180,9 @@ describe("reviewsHref", () => {
     ).toBe("/admin/reviews?gallery=eligible");
     expect(reviewsHref({ ...ALL_REVIEWS, kind: "campaign" }, 2)).toBe(
       "/admin/reviews?kind=campaign&page=2",
+    );
+    expect(reviewsHref({ ...ALL_REVIEWS, kind: "campaign", rating: 5 })).toBe(
+      "/admin/reviews?kind=campaign&rating=5",
     );
   });
 
@@ -184,11 +215,12 @@ describe("reviewsExportHref", () => {
       reviewsExportHref({
         ...ALL_REVIEWS,
         status: "published",
+        rating: 3,
         campaignId: CAMPAIGN_ID,
         aboutId: PERSON_ID,
       }),
     ).toBe(
-      `/admin/reviews/export?status=published&campaign=${CAMPAIGN_ID}&about=${PERSON_ID}`,
+      `/admin/reviews/export?status=published&rating=3&campaign=${CAMPAIGN_ID}&about=${PERSON_ID}`,
     );
   });
 });

@@ -126,6 +126,7 @@ async function renderPage(
     page,
     gallery,
     kind,
+    rating,
     campaign,
     author,
     about,
@@ -134,6 +135,7 @@ async function renderPage(
     page?: string;
     gallery?: string;
     kind?: string;
+    rating?: string;
     campaign?: string;
     author?: string;
     about?: string;
@@ -147,6 +149,7 @@ async function renderPage(
       status,
       gallery,
       kind,
+      rating,
       campaign,
       author,
       about,
@@ -212,6 +215,7 @@ describe("AdminReviewsPage", () => {
       status: "published",
       gallery: "eligible",
       kind: "all",
+      rating: null,
       campaignId: null,
       authorId: null,
       aboutId: null,
@@ -375,6 +379,20 @@ describe("AdminReviewsPage", () => {
     expect(screen.getByRole("link", { name: "next" })).toHaveAttribute(
       "href",
       "/admin/reviews?kind=campaign&page=2",
+    );
+  });
+
+  it("narrows the list to the rating in the url, and keeps it in the pager", async () => {
+    await renderPage([review({ rating: 2 })], undefined, {
+      rating: "2",
+      total: 60,
+    });
+
+    expect(data.filter?.rating).toBe(2);
+    expect(screen.getByLabelText(t.filter.rating.label)).toHaveValue("2");
+    expect(screen.getByRole("link", { name: "next" })).toHaveAttribute(
+      "href",
+      "/admin/reviews?rating=2&page=2",
     );
   });
 

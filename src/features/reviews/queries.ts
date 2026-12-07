@@ -447,12 +447,14 @@ function moderationWhere({
   status,
   gallery,
   kind,
+  rating,
   campaignId,
   authorId,
   aboutId,
 }: ReviewListFilter) {
   return and(
     kind === "all" ? undefined : eq(reviews.entityType, kind),
+    rating === null ? undefined : eq(reviews.rating, rating),
     status === "all"
       ? undefined
       : eq(reviews.isPublished, status === "published"),

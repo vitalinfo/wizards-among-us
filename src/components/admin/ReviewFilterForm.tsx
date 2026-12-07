@@ -8,6 +8,7 @@ import {
   isNarrowed,
   REVIEW_GALLERY_FILTERS,
   REVIEW_KIND_FILTERS,
+  REVIEW_RATING_FILTERS,
   REVIEW_STATUS_FILTERS,
   type ReviewListFilter,
   reviewsExportHref,
@@ -80,6 +81,18 @@ export function ReviewFilterForm({
         value,
         label: t(`kind.${value}`),
       })),
+    },
+    {
+      name: "rating",
+      label: t("rating.label"),
+      value: filter.rating === null ? "all" : String(filter.rating),
+      options: [
+        { value: "all", label: t("rating.all") },
+        ...REVIEW_RATING_FILTERS.map((rating) => ({
+          value: String(rating),
+          label: t("rating.value", { rating }),
+        })),
+      ],
     },
   ];
 
