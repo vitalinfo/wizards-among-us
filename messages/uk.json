@@ -1758,6 +1758,11 @@
           "campaign": "Від Чарівників про ініціативу",
           "user": "Від Чарівників про родину"
         },
+        "rating": {
+          "label": "Оцінка",
+          "all": "Усі",
+          "value": "{rating, plural, one {# зірка} few {# зірки} other {# зірок}}"
+        },
         "campaign": "Кампанія",
         "allCampaigns": "Усі кампанії",
         "activeCampaign": "{title} (активна)",

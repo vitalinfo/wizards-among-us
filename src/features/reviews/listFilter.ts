@@ -1,7 +1,7 @@
 import { isUuid } from "@/lib/uuid";
 
 // The moderation list's filters, carried in the url (?status=, ?gallery=,
-// ?kind=, ?campaign=, ?author=, ?about=), so a filtered list is a shareable
+// ?kind=, ?rating=, ?campaign=, ?author=, ?about=), so a filtered list is a shareable
 // link and the filter form needs no client JavaScript.
 //
 // Status: whether a review is on the public «Відгуки» page.
@@ -26,10 +26,16 @@ export const REVIEW_KIND_FILTERS = [
 ] as const;
 export type ReviewKindFilter = (typeof REVIEW_KIND_FILTERS)[number];
 
+// Rating: exactly this many stars, or null for any. The same 1–5 the review
+// form accepts (validation.ts).
+export const REVIEW_RATING_FILTERS = [5, 4, 3, 2, 1] as const;
+export type ReviewRatingFilter = (typeof REVIEW_RATING_FILTERS)[number];
+
 export type ReviewListFilter = {
   status: ReviewStatusFilter;
   gallery: ReviewGalleryFilter;
   kind: ReviewKindFilter;
+  rating: ReviewRatingFilter | null;
   // One campaign's reviews, or null for every campaign. The export needs one.
   campaignId: string | null;
   // One person, from the links on /admin/users/[id]: the reviews they WROTE…
@@ -43,6 +49,7 @@ export const ALL_REVIEWS: ReviewListFilter = {
   status: "all",
   gallery: "all",
   kind: "all",
+  rating: null,
   campaignId: null,
   authorId: null,
   aboutId: null,
@@ -60,6 +67,19 @@ export function parseReviewGalleryFilter(value: unknown): ReviewGalleryFilter {
 
 export function parseReviewKindFilter(value: unknown): ReviewKindFilter {
   return REVIEW_KIND_FILTERS.find((kind) => kind === value) ?? "all";
+}
+
+// A string from the url ("4"), or a number from what the actions get bound.
+export function parseReviewRatingFilter(
+  value: unknown,
+): ReviewRatingFilter | null {
+  if (typeof value !== "string" && typeof value !== "number") {
+    return null;
+  }
+  return (
+    REVIEW_RATING_FILTERS.find((rating) => String(rating) === String(value)) ??
+    null
+  );
 }
 
 // An id from the url, or null. Checked here because Postgres answers a
@@ -81,6 +101,7 @@ export function parseReviewListFilter(value: unknown): ReviewListFilter {
     status: parseReviewStatusFilter(raw.status),
     gallery: parseReviewGalleryFilter(raw.gallery),
     kind: parseReviewKindFilter(raw.kind),
+    rating: parseReviewRatingFilter(raw.rating),
     campaignId: parseId(raw.campaign),
     authorId: parseId(raw.author),
     aboutId: parseId(raw.about),
@@ -92,6 +113,7 @@ export function isNarrowed(filter: ReviewListFilter): boolean {
     filter.status !== "all" ||
     filter.gallery !== "all" ||
     filter.kind !== "all" ||
+    filter.rating !== null ||
     filter.campaignId !== null ||
     filter.authorId !== null ||
     filter.aboutId !== null
@@ -142,6 +164,9 @@ function reviewsSearch(filter: ReviewListFilter, page: number): string {
   }
   if (filter.kind !== "all") {
     params.set("kind", filter.kind);
+  }
+  if (filter.rating !== null) {
+    params.set("rating", String(filter.rating));
   }
   if (filter.campaignId) {
     params.set("campaign", filter.campaignId);

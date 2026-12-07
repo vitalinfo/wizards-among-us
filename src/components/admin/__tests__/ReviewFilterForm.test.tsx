@@ -114,6 +114,27 @@ describe("ReviewFilterForm", () => {
     expect(screen.getByRole("link", { name: t.reset })).toBeInTheDocument();
   });
 
+  it("offers every rating by stars, with the applied one selected", () => {
+    renderForm({ rating: 4 });
+    const select = screen.getByLabelText(t.rating.label);
+
+    expect(select).toHaveAttribute("name", "rating");
+    expect(select).toHaveValue("4");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => [option.getAttribute("value"), option.textContent]),
+    ).toEqual([
+      ["all", t.rating.all],
+      ["5", "5 зірок"],
+      ["4", "4 зірки"],
+      ["3", "3 зірки"],
+      ["2", "2 зірки"],
+      ["1", "1 зірка"],
+    ]);
+    expect(screen.getByRole("link", { name: t.reset })).toBeInTheDocument();
+  });
+
   it("offers a reset when only the gallery filter is narrowed", () => {
     renderForm({ gallery: "in" });
     expect(screen.getByRole("link", { name: t.reset })).toHaveAttribute(

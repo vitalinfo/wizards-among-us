@@ -39,6 +39,7 @@ export default async function AdminReviewsPage({
     status?: string;
     gallery?: string;
     kind?: string;
+    rating?: string;
     campaign?: string;
     author?: string;
     about?: string;
