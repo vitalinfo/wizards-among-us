@@ -11,6 +11,10 @@ vi.mock("next-intl/server", async () =>
 );
 const data = vi.hoisted(() => ({
   actor: { kind: "admin", id: "a1", email: "admin@example.com" } as unknown,
+  campaign: { status: "archived", archivedAt: null } as {
+    status: "draft" | "active" | "archived";
+    archivedAt: Date | null;
+  },
   events: [] as StateEvent[],
   byRegion: [] as Count<UkraineRegion>[],
   byAge: [] as Count<number>[],
@@ -25,7 +29,7 @@ vi.mock("@/features/campaigns/adminQueries", () => ({
   getAdminCampaign: async (id: string) => ({
     id,
     title: "Святий Миколай 2026",
-    status: "archived",
+    ...data.campaign,
   }),
 }));
 vi.mock("@/features/campaigns/analyticsQueries", () => ({
@@ -63,6 +67,7 @@ async function renderPage(campaignId = ID) {
 
 beforeEach(() => {
   data.actor = { kind: "admin", id: "a1", email: "admin@example.com" };
+  data.campaign = { status: "archived", archivedAt: null };
   data.events = [];
   data.byRegion = [];
   data.byAge = [];
@@ -134,6 +139,27 @@ describe("the campaign analytics page", () => {
     ]);
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("runs an archived campaign on to the day it was archived, in Kyiv", async () => {
+    // 22:30 UTC on 4 Dec is already 5 Dec in Kyiv.
+    data.campaign = {
+      status: "archived",
+      archivedAt: new Date("2026-12-04T22:30:00Z"),
+    };
+    data.events = [{ applicationId: "a", day: "2026-12-01", state: "claimed" }];
+    await renderPage();
+
+    const table = screen.getByRole("table", { name: t.tableCaption });
+    const last = within(table).getByRole("row", { name: /05\.12\.2026/ });
+    expect(
+      within(last)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["0", "1", "0", "0"]);
+    expect(
+      within(table).queryByRole("row", { name: /06\.12\.2026/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("splits the campaign's applications by the region the family left", async () => {
